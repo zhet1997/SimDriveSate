@@ -12,14 +12,14 @@ from PyQt6.QtWidgets import (QMainWindow, QGraphicsView, QToolBar, QFileDialog,
                              QMessageBox, QStatusBar, QGraphicsPixmapItem)
 from PyQt6.QtGui import QPainter, QColor, QPen, QAction, QFont, QPixmap
 from PyQt6.QtCore import QThread, QTimer
-from graphics_scene import CustomGraphicsScene
-from graphics_items import create_component_item, RectItem, CircleItem, CapsuleItem
-from sidebar_panel import SidebarPanel
-from worker_thread import Worker
-from ui_constants import (SCENE_SCALE, DEFAULT_LAYOUT_SIZE, DEFAULT_THERMAL_CONDUCTIVITY,
+from ui.widgets.graphics_scene import CustomGraphicsScene
+from ui.widgets.graphics_items import create_component_item, RectItem, CircleItem, CapsuleItem
+from ui.widgets.sidebar_panel import SidebarPanel
+from computation.worker_thread import Worker
+from ui.common.ui_constants import (SCENE_SCALE, DEFAULT_LAYOUT_SIZE, DEFAULT_THERMAL_CONDUCTIVITY,
                           DEFAULT_MESH_RESOLUTION, GRID_INTERVAL_METERS, Colors, Icons,
                           ComponentNames, SDFConfig)
-from ui_utils import (convert_component_to_meters, create_sdf_figure, create_temperature_figure,
+from ui.common.ui_utils import (convert_component_to_meters, create_sdf_figure, create_temperature_figure,
                       calculate_sdf_grid_shape)
 
 # 导入新的模块
@@ -104,8 +104,8 @@ class MainWindow(QMainWindow):
         self.sidebar.update_components_list()
         
         # 初始化统一数据管理中心
-        from component_manager import get_component_manager
-        from data_synchronizer import get_data_synchronizer
+        from data.component_manager import get_component_manager
+        from data.data_synchronizer import get_data_synchronizer
         
         self.component_manager = get_component_manager()
         self.data_sync = get_data_synchronizer()
@@ -138,7 +138,7 @@ class MainWindow(QMainWindow):
             self.thermal_backend = None
         
         # 🆕 初始化图像管理器
-        from image_manager import get_image_manager
+        from imaging.image_manager import get_image_manager
         self.image_manager = get_image_manager()
         self.image_manager.set_scene(self.scene)
         
@@ -273,11 +273,11 @@ class MainWindow(QMainWindow):
     
     def _create_right_panel(self):
         """🆕 创建右侧面板"""
-        from right_panel import RightPanel
+        from ui.widgets.right_panel import RightPanel
         self.right_panel = RightPanel(self)
         
         # 设置输出重定向
-        from console_output_redirect import get_output_manager
+        from data.console_output_redirect import get_output_manager
         self.output_manager = get_output_manager()
         self.output_manager.setup_redirection(self.right_panel)
     
@@ -822,7 +822,7 @@ class MainWindow(QMainWindow):
             scene_height = self.layout_size[1] * self.scene_scale
             
             # 使用新的统一图像集成接口
-            from image_integration_interface import QtMatplotlibIntegration, ImageIntegrationConfig
+            from imaging.image_integration_interface import QtMatplotlibIntegration, ImageIntegrationConfig
             
             # 创建SDF图像
             pixmap = create_sdf_figure(sdf_array, scene_width, scene_height)
@@ -859,7 +859,7 @@ class MainWindow(QMainWindow):
             scene_height = self.layout_size[1] * self.scene_scale
             
             # 使用新的统一图像集成接口
-            from image_integration_interface import QtMatplotlibIntegration, ImageIntegrationConfig
+            from imaging.image_integration_interface import QtMatplotlibIntegration, ImageIntegrationConfig
             
             # 创建温度场图像，使用泰森多边形可视化
             pixmap = create_temperature_figure(temp_array, scene_width, scene_height)
@@ -969,7 +969,7 @@ class MainWindow(QMainWindow):
                     'layout_size': (0.1, 0.1)
                 }
             
-            from sdf_backend import SDFBackend
+            from backends.sdf_backend import SDFBackend
             
             sdf_backend = SDFBackend()
             components = input_data['components']
@@ -1260,7 +1260,7 @@ class MainWindow(QMainWindow):
             int: 成功更新的传感器数量
         """
         # 获取图像管理器
-        from image_manager import get_image_manager
+        from imaging.image_manager import get_image_manager
         image_manager = get_image_manager()
         
         # 检查POD温度场是否存在

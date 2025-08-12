@@ -5,7 +5,7 @@
 from PyQt6.QtWidgets import (QWidget, QHBoxLayout, QPushButton, QCheckBox, 
                              QButtonGroup, QVBoxLayout, QLabel)
 from PyQt6.QtCore import Qt, pyqtSignal
-from ui_constants import StyleSheets, Icons
+from ui.common.ui_constants import StyleSheets, Icons
 
 
 class ImageControlRow(QWidget):

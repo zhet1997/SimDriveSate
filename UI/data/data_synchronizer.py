@@ -5,7 +5,7 @@ DataSynchronizer - 轻量级双向绑定
 
 from typing import Dict, List, Optional, Any
 from PyQt6.QtCore import QObject, pyqtSignal
-from component_manager import get_component_manager
+from data.component_manager import get_component_manager
 
 
 class DataSynchronizer(QObject):

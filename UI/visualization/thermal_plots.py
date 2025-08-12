@@ -8,8 +8,8 @@ import numpy as np
 import matplotlib.pyplot as plt
 from PyQt6.QtGui import QPixmap
 
-from .field_visualizer import FieldVisualizer, VisualizationConfig
-from .plot_configs import PlotStyle, PresetStyles
+from field_visualizer import FieldVisualizer, VisualizationConfig
+from plot_configs import PlotStyle, PresetStyles
 
 # 修复导入路径问题
 import sys
@@ -20,7 +20,7 @@ try:
     from backends.base_backend import ComputationResult, FieldType
 except ImportError:
     # 尝试相对导入作为后备
-    from ..backends.base_backend import ComputationResult, FieldType
+    from backends.base_backend import ComputationResult, FieldType
 
 
 class ThermalFieldPlotter:

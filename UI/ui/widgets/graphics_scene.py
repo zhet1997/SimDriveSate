@@ -8,9 +8,9 @@ from PyQt6.QtWidgets import (QGraphicsScene, QGraphicsRectItem, QGraphicsEllipse
                              QMessageBox)
 from PyQt6.QtGui import QPen
 from PyQt6.QtCore import Qt, QRectF, QPointF, pyqtSignal
-from graphics_items import RectItem, CircleItem, CapsuleItem, RadiatorItem, SensorPointItem, create_component_item
-from ui_constants import Colors, MIN_COMPONENT_SIZE
-from ui_utils import (generate_random_power, create_circle_rect_from_drag, 
+from ui.widgets.graphics_items import RectItem, CircleItem, CapsuleItem, RadiatorItem, SensorPointItem, create_component_item
+from ui.common.ui_constants import Colors, MIN_COMPONENT_SIZE
+from ui.common.ui_utils import (generate_random_power, create_circle_rect_from_drag, 
                       validate_drawing_bounds)
 
 
@@ -417,7 +417,7 @@ class CustomGraphicsScene(QGraphicsScene):
                 manager_data['width'] = rect.height() / scene_scale
             
             # 通过数据同步器添加组件
-            from data_synchronizer import get_data_synchronizer
+            from data.data_synchronizer import get_data_synchronizer
             data_sync = get_data_synchronizer()
             component_id = data_sync.handle_manual_draw(manager_data)
             

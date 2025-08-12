@@ -11,7 +11,7 @@ import numpy as np
 import logging
 from pathlib import Path
 
-from .base_backend import ComputationBackendV2, FieldType, ComputationResult, InputDataFormat
+from backends.base_backend import ComputationBackendV2, FieldType, ComputationResult, InputDataFormat
 
 # 添加pod_simple所在路径
 sys.path.append(os.path.join(os.path.dirname(__file__), '..', '..', 'pod_simple'))

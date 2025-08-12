@@ -7,8 +7,8 @@ from typing import Dict
 from PyQt6.QtWidgets import QGraphicsItem, QStyleOptionGraphicsItem, QStyle
 from PyQt6.QtGui import QPainter, QColor, QPen
 from PyQt6.QtCore import Qt, QRectF
-from ui_constants import Colors, StyleSheets
-from ui_utils import create_component_font
+from ui.common.ui_constants import Colors, StyleSheets
+from ui.common.ui_utils import create_component_font
 
 
 class BaseComponentItem(QGraphicsItem):
@@ -63,7 +63,7 @@ class BaseComponentItem(QGraphicsItem):
             try:
                 component_id = self.state.get('id')
                 if component_id:
-                    from data_synchronizer import get_data_synchronizer
+                    from data.data_synchronizer import get_data_synchronizer
                     data_sync = get_data_synchronizer()
                     data_sync.handle_component_selection(component_id)
                     print(f"[图形点击] 选择组件: {component_id}")
@@ -96,7 +96,7 @@ class BaseComponentItem(QGraphicsItem):
                     self.state['coords'] = (new_pos.x(), new_pos.y())
                     
                     # 通过数据同步器更新数据管理器
-                    from data_synchronizer import get_data_synchronizer
+                    from data.data_synchronizer import get_data_synchronizer
                     data_sync = get_data_synchronizer()
                     
                     # 转换像素坐标到物理坐标

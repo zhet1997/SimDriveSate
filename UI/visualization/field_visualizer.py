@@ -12,7 +12,7 @@ from matplotlib.contour import QuadContourSet
 from PyQt6.QtGui import QPixmap, QImage
 from PyQt6.QtCore import QPointF
 
-from .plot_configs import PlotStyle, PresetStyles, VisualizationConstants
+from plot_configs import PlotStyle, PresetStyles, VisualizationConstants
 
 # 修复导入路径问题
 import sys
@@ -23,7 +23,7 @@ try:
     from backends.base_backend import ComputationResult, FieldType
 except ImportError:
     # 尝试相对导入作为后备
-    from ..backends.base_backend import ComputationResult, FieldType
+    from backends.base_backend import ComputationResult, FieldType
 
 
 class VisualizationConfig:

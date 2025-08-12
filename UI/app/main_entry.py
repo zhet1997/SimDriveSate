@@ -6,8 +6,8 @@
 import sys
 import os
 from PyQt6.QtWidgets import QApplication
-from main_window import MainWindow
-from ui_utils import setup_application_font
+from core.main_window import MainWindow
+from ui.common.ui_utils import setup_application_font
 
 
 # 🔧 修复显示协议兼容性

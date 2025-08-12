@@ -10,7 +10,7 @@ from typing import List, Dict, Tuple, Any, Optional
 import numpy as np
 import logging
 
-from .base_backend import ComputationBackendV2, FieldType, ComputationResult, InputDataFormat
+from backends.base_backend import ComputationBackendV2, FieldType, ComputationResult, InputDataFormat
 
 # 添加data_generator.py所在路径
 sys.path.append(os.path.join(os.path.dirname(__file__), '..', '..'))

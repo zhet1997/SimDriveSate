@@ -10,7 +10,7 @@ from typing import List, Dict, Any, Tuple
 from PyQt6.QtGui import QPixmap
 import io
 
-from .base_backend import ComputationBackendV2, FieldType, ComputationResult
+from backends.base_backend import ComputationBackendV2, FieldType, ComputationResult
 
 
 class VoronoiBackend(ComputationBackendV2):

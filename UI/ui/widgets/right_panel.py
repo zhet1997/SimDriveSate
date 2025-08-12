@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from PyQt6.QtWidgets import (QDockWidget, QWidget, QVBoxLayout, QHBoxLayout, QLabel, 
                              QPushButton, QCheckBox, QFrame, QTextEdit, QSplitter)
 from PyQt6.QtCore import Qt, pyqtSignal
-from ui_constants import StyleSheets, Icons
+from ui.common.ui_constants import StyleSheets, Icons
 
 if TYPE_CHECKING:
     from main_window import MainWindow
@@ -68,7 +68,7 @@ class RightPanel:
         layout.setSpacing(10)
         
         # 🔧 使用新的统一图像控制面板
-        from image_control_widget import ImageControlPanel
+        from ui.widgets.image_control_widget import ImageControlPanel
         self.image_control_panel = ImageControlPanel(widget)  # 传递widget作为父级
         
         # 连接信号
@@ -287,7 +287,7 @@ class RightPanel:
         print(f"[RightPanel] 计算请求: {image_type}")
         
         # 获取图像管理器
-        from image_manager import get_image_manager
+        from imaging.image_manager import get_image_manager
         image_manager = get_image_manager()
         
         # 获取组件数据
@@ -319,7 +319,7 @@ class RightPanel:
         print(f"[RightPanel] 显示切换: {image_type}")
         
         # 获取图像管理器
-        from image_manager import get_image_manager
+        from imaging.image_manager import get_image_manager
         image_manager = get_image_manager()
         
         if image_type == "":
@@ -403,7 +403,7 @@ class RightPanel:
         print("[RightPanel] 开始从温度场采样测点温度")
         
         # 获取图像管理器
-        from image_manager import get_image_manager
+        from imaging.image_manager import get_image_manager
         image_manager = get_image_manager()
         
         # 检查是否有POD温度场

@@ -1,6 +1,6 @@
 import numpy as np
 import math
-from interfaces import ComputationBackend
+from core.interfaces import ComputationBackend
 
 
 class SDFBackend(ComputationBackend):

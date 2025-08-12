@@ -9,11 +9,11 @@ from PyQt6.QtWidgets import (QDockWidget, QWidget, QVBoxLayout, QHBoxLayout, QLa
                              QDoubleSpinBox, QTabWidget, QTableWidget, QTableWidgetItem,
                              QHeaderView, QFormLayout, QGridLayout)
 from PyQt6.QtCore import Qt
-from ui_constants import StyleSheets, Icons, ComponentNames
-from ui_utils import format_position_text, format_size_text
+from ui.common.ui_constants import StyleSheets, Icons, ComponentNames
+from ui.common.ui_utils import format_position_text, format_size_text
 
 if TYPE_CHECKING:
-    from main_window import MainWindow
+    from core.main_window import MainWindow
 
 
 class SidebarPanel:
@@ -530,12 +530,12 @@ class SidebarPanel:
     
     def _pixels_to_meters_coords(self, coords):
         """将像素坐标转换为米"""
-        from ui_utils import convert_coords_to_meters
+        from ui.common.ui_utils import convert_coords_to_meters
         return convert_coords_to_meters(coords, self.main_window.scene_scale)
     
     def _pixels_to_meters_size(self, size):
         """将像素尺寸转换为米"""
-        from ui_utils import convert_size_to_meters
+        from ui.common.ui_utils import convert_size_to_meters
         return convert_size_to_meters(size, self.main_window.scene_scale)
     
     def _on_property_changed(self, item):

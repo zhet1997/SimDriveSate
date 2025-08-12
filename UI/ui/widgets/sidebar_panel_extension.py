@@ -23,7 +23,7 @@ def get_current_selected_component(self) -> str:
 def _create_property_table_from_data(self, layout, component_data):
     """🆕 从数据管理器数据创建属性表格"""
     from PyQt6.QtWidgets import QLabel, QTableWidget, QTableWidgetItem
-    from ui_constants import StyleSheets
+    from ui.common.ui_constants import StyleSheets
     
     # 属性表格标题
     properties_label = QLabel("属性 (Properties)")

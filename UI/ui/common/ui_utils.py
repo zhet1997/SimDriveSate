@@ -10,7 +10,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from PyQt6.QtGui import QPixmap, QImage, QFont
 from PyQt6.QtCore import QRectF
-from ui_constants import DEFAULT_POWER_RANGE, SCENE_SCALE
+from ui.common.ui_constants import DEFAULT_POWER_RANGE, SCENE_SCALE
 
 
 def pixels_to_meters(pixels: float, scene_scale: float = SCENE_SCALE) -> float:
@@ -155,7 +155,7 @@ def convert_component_to_meters(component_state: Dict, scene_scale: float = SCEN
 
 def setup_application_font(family: str = None, size: int = None):
     """设置应用程序字体，支持中文和emoji显示"""
-    from ui_constants import DEFAULT_FONT_SIZE
+    from ui.common.ui_constants import DEFAULT_FONT_SIZE
     from PyQt6.QtGui import QFontDatabase
     
     # 获取系统可用字体
@@ -213,7 +213,7 @@ def setup_application_font(family: str = None, size: int = None):
 
 def create_component_font(size: int = None):
     """创建组件专用字体，支持中文显示"""
-    from ui_constants import COMPONENT_FONT_SIZE
+    from ui.common.ui_constants import COMPONENT_FONT_SIZE
     from PyQt6.QtGui import QFontDatabase
     
     # 获取可用字体
@@ -267,7 +267,7 @@ def validate_drawing_bounds(rect: QRectF, scene_rect: QRectF) -> bool:
 
 def calculate_sdf_grid_shape(layout_size: Tuple[float, float]) -> Tuple[int, int]:
     """计算SDF网格形状"""
-    from ui_constants import GRID_INTERVAL_METERS, SDFConfig
+    from ui.common.ui_constants import GRID_INTERVAL_METERS, SDFConfig
     
     # 计算与Qt网格匹配的SDF分辨率
     grid_resolution = int(layout_size[0] / GRID_INTERVAL_METERS) * SDFConfig.GRID_MULTIPLIER
