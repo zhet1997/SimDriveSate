@@ -8,8 +8,8 @@ import os
 from typing import List, Dict, Any, Tuple, Optional
 import numpy as np
 
-from format_converter import DataFormatConverter
-from data_validator import ComponentDataValidator
+from data_bridge.format_converter import DataFormatConverter
+from data_bridge.data_validator import ComponentDataValidator
 
 
 class JSONComponentHandler:

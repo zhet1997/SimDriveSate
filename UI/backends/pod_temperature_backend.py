@@ -16,14 +16,12 @@ from backends.base_backend import ComputationBackendV2, FieldType, ComputationRe
 # 添加pod_simple所在路径
 sys.path.append(os.path.join(os.path.dirname(__file__), '..', '..', 'pod_simple'))
 
-# 尝试导入POD相关模块
-try:
-    from api_interface import predict_temperature_from_json, PODTemperatureAPI
-    from data_utils import extract_features_enhanced
-    POD_API_AVAILABLE = True
-except ImportError as e:
-    logging.warning(f"无法导入POD API模块: {e}")
-    POD_API_AVAILABLE = False
+# 导入POD相关模块（暂时注释掉直到模块可用）
+# from api_interface import predict_temperature_from_json, PODTemperatureAPI
+# from data_utils import extract_features_enhanced
+
+# 临时设置为不可用
+POD_API_AVAILABLE = False
 
 
 class PODTemperatureBackend(ComputationBackendV2):

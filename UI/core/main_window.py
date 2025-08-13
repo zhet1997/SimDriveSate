@@ -6,31 +6,25 @@
 import sys
 import os
 from typing import List, Dict, Optional
-import yaml
+
 import numpy as np
 from PyQt6.QtWidgets import (QMainWindow, QGraphicsView, QToolBar, QFileDialog, 
                              QMessageBox, QStatusBar, QGraphicsPixmapItem)
 from PyQt6.QtGui import QPainter, QColor, QPen, QAction, QFont, QPixmap
 from PyQt6.QtCore import QThread, QTimer
 from ui.widgets.graphics_scene import CustomGraphicsScene
-from ui.widgets.graphics_items import create_component_item, RectItem, CircleItem, CapsuleItem
-from ui.widgets.sidebar_panel import SidebarPanel
+from ui.components import create_component_item, ComponentItem
+from ui.controls import UnifiedControlPanel
 from computation.worker_thread import Worker
-from ui.common.ui_constants import (SCENE_SCALE, DEFAULT_LAYOUT_SIZE, DEFAULT_THERMAL_CONDUCTIVITY,
-                          DEFAULT_MESH_RESOLUTION, GRID_INTERVAL_METERS, Colors, Icons,
-                          ComponentNames, SDFConfig)
-from ui.common.ui_utils import (convert_component_to_meters, create_sdf_figure, create_temperature_figure,
-                      calculate_sdf_grid_shape)
+from ui.common import (SCENE_SCALE, DEFAULT_LAYOUT_SIZE, DEFAULT_THERMAL_CONDUCTIVITY,
+                      DEFAULT_MESH_RESOLUTION, GRID_INTERVAL_METERS, Colors, Icons,
+                      ComponentNames, SDFConfig, convert_component_to_meters, 
+                      create_sdf_figure, create_temperature_figure, calculate_sdf_grid_shape)
 
-# 导入新的模块
-try:
-    from data_bridge import JSONComponentHandler, DataFormatConverter
-    from backends import ThermalSimulationBackend, FieldType
-    from visualization import FieldVisualizer, VisualizationConfig, ThermalFieldPlotter
-    NEW_FEATURES_AVAILABLE = True
-except ImportError as e:
-    print(f"警告：新功能模块导入失败，部分功能不可用: {e}")
-    NEW_FEATURES_AVAILABLE = False
+# 导入数据桥接和后端模块
+from data_bridge import JSONComponentHandler, DataFormatConverter
+from backends import ThermalSimulationBackend, FieldType
+from graphics import FieldVisualizer, ThermalVisualizer, GraphicsManager
 
 # 添加layout目录到Python路径
 sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'layout'))
@@ -43,7 +37,9 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("Satellite Component Visualization & Physics Field Prediction")
         # 🔄 调整窗口尺寸以适应三列式布局
-        self.setGeometry(100, 100, 1200, 700)
+        self.resize(1200, 700)
+        # 🔧 窗口居中显示而不是硬编码位置
+        self.center_on_screen()
         
         # 🔧 修复Wayland显示协议兼容性
         self.setMinimumSize(1000, 600)  # 设置最小尺寸
@@ -77,16 +73,10 @@ class MainWindow(QMainWindow):
         
         # 创建UI组件
         self._create_toolbar()
-        self._create_sidebar()
-        self._create_right_panel()  # 🆕 创建右侧面板
+        self._create_unified_panels()  # 🆕 创建统一控制面板
         self._create_status_bar()
         
-        # 🆕 扩展侧边栏功能
-        try:
-            from sidebar_panel_extension import extend_sidebar_panel
-            extend_sidebar_panel()
-        except ImportError as e:
-            print(f"[MainWindow] 警告: 无法加载侧边栏扩展: {e}")
+        # 侧边栏扩展功能已整合到主类中
         
         # 初始化工作线程
         self._setup_worker_thread()
@@ -130,20 +120,63 @@ class MainWindow(QMainWindow):
             )
         )
         
-        # 初始化热仿真后端（如果新功能可用）
-        if NEW_FEATURES_AVAILABLE:
-            self.thermal_backend = ThermalSimulationBackend()
-            self.thermal_backend.initialize()
-        else:
-            self.thermal_backend = None
+
+        self.thermal_backend = ThermalSimulationBackend()
+        self.thermal_backend.initialize()
         
         # 🆕 初始化图像管理器
-        from imaging.image_manager import get_image_manager
-        self.image_manager = get_image_manager()
-        self.image_manager.set_scene(self.scene)
+        from graphics import get_graphics_manager
+        self.graphics_manager = get_graphics_manager()
+        self.graphics_manager.set_scene(self.scene)
         
         # 注册图像计算回调
         self._register_image_compute_callbacks()
+    
+    def center_on_screen(self):
+        """将窗口居中显示在屏幕上，支持多屏环境"""
+        from PyQt6.QtWidgets import QApplication
+        from PyQt6.QtCore import QRect
+        
+        # 获取应用程序实例
+        app = QApplication.instance()
+        if app is None:
+            return
+        
+        # 对于多屏环境，获取主屏幕
+        screen = app.primaryScreen()
+        if screen is None:
+            # 如果没有主屏幕，尝试获取第一个可用屏幕
+            screens = app.screens()
+            if screens:
+                screen = screens[0]
+            else:
+                return
+        
+        # 获取屏幕的可用几何区域（排除任务栏等）
+        screen_geometry = screen.availableGeometry()
+        
+        # 确保窗口已经有正确的尺寸
+        self.adjustSize()
+        
+        # 计算居中位置
+        window_geometry = self.frameGeometry()
+        center_point = screen_geometry.center()
+        window_geometry.moveCenter(center_point)
+        
+        # 确保窗口完全在屏幕可见区域内
+        if window_geometry.top() < screen_geometry.top():
+            window_geometry.moveTop(screen_geometry.top())
+        if window_geometry.left() < screen_geometry.left():
+            window_geometry.moveLeft(screen_geometry.left())
+        if window_geometry.right() > screen_geometry.right():
+            window_geometry.moveRight(screen_geometry.right())
+        if window_geometry.bottom() > screen_geometry.bottom():
+            window_geometry.moveBottom(screen_geometry.bottom())
+        
+        # 移动窗口到计算出的位置
+        self.move(window_geometry.topLeft())
+        
+        print(f"[窗口位置] 屏幕几何: {screen_geometry}, 窗口位置: {window_geometry.topLeft()}")
     
     def _setup_scene(self):
         """设置场景参数"""
@@ -237,49 +270,35 @@ class MainWindow(QMainWindow):
         toolbar = QToolBar("Main Toolbar")
         self.addToolBar(toolbar)
         
-        # YAML文件操作按钮
-        load_yaml_action = QAction(f"{Icons.LOAD_FILE} 加载 YAML", self)
-        load_yaml_action.triggered.connect(self.load_from_yaml)
-        toolbar.addAction(load_yaml_action)
+        # JSON文件操作按钮
+        load_json_action = QAction(f"{Icons.LOAD_FILE} 加载 JSON", self)
+        load_json_action.triggered.connect(self.load_from_json)
+        toolbar.addAction(load_json_action)
         
-        save_yaml_action = QAction(f"{Icons.SAVE_FILE} 保存 YAML", self)
-        save_yaml_action.triggered.connect(self.save_to_yaml)
-        toolbar.addAction(save_yaml_action)
+        save_json_action = QAction(f"{Icons.SAVE_FILE} 保存 JSON", self)
+        save_json_action.triggered.connect(self.save_to_json)
+        toolbar.addAction(save_json_action)
         
         # 添加分隔符
         toolbar.addSeparator()
         
-        # JSON文件操作按钮（仅在新功能可用时添加）
-        if NEW_FEATURES_AVAILABLE:
-            load_json_action = QAction(f"{Icons.LOAD_FILE} 加载 JSON", self)
-            load_json_action.triggered.connect(self.load_from_json)
-            toolbar.addAction(load_json_action)
-            
-            save_json_action = QAction(f"{Icons.SAVE_FILE} 保存 JSON", self)
-            save_json_action.triggered.connect(self.save_to_json)
-            toolbar.addAction(save_json_action)
-            
-            # 添加分隔符
-            toolbar.addSeparator()
-            
-            # 热仿真按钮
-            thermal_action = QAction("🔥 热仿真", self)
-            thermal_action.triggered.connect(self.run_thermal_simulation)
-            toolbar.addAction(thermal_action)
+        # 热仿真按钮
+        thermal_action = QAction("🔥 热仿真", self)
+        thermal_action.triggered.connect(self.run_thermal_simulation)
+        toolbar.addAction(thermal_action)
     
-    def _create_sidebar(self):
-        """创建侧边栏"""
-        self.sidebar = SidebarPanel(self)
-    
-    def _create_right_panel(self):
-        """🆕 创建右侧面板"""
-        from ui.widgets.right_panel import RightPanel
-        self.right_panel = RightPanel(self)
+    def _create_unified_panels(self):
+        """创建统一控制面板"""
+        self.control_panel = UnifiedControlPanel(self)
+        # 为兼容性保留引用
+        self.sidebar = self.control_panel
+        self.right_panel = self.control_panel
         
         # 设置输出重定向
         from data.console_output_redirect import get_output_manager
         self.output_manager = get_output_manager()
-        self.output_manager.setup_redirection(self.right_panel)
+        if hasattr(self.control_panel, 'console_output'):
+            self.output_manager.setup_redirection(self.control_panel)
     
     def _create_status_bar(self):
         """创建状态栏"""
@@ -436,52 +455,6 @@ class MainWindow(QMainWindow):
         except Exception as e:
             QMessageBox.critical(self, "重构失败", f"温度场重构失败: {str(e)}")
     
-    def delete_selected(self):
-        """删除选中的组件（已移除，功能转移到组件标签页中的删除按钮）"""
-        # 这个方法已经不再使用，删除功能已转移到侧边栏的各个组件标签页中
-        pass
-    
-    def load_from_yaml(self):
-        """从YAML文件加载布局"""
-        file_path, _ = QFileDialog.getOpenFileName(
-            self, "Load Layout File", "", "YAML Files (*.yaml *.yml)"
-        )
-        
-        if not file_path:
-            return
-            
-        try:
-            # 使用PyYAML解析文件
-            with open(file_path, 'r', encoding='utf-8') as f:
-                data = yaml.safe_load(f)
-                
-            # 更新布局参数
-            layout_info = data.get('layout_info', {})
-            self.layout_size = layout_info.get('size', self.layout_size)
-            self.k = layout_info.get('thermal_conductivity', self.k)
-            self.mesh_resolution = layout_info.get('mesh_resolution', self.mesh_resolution)
-            
-            # 设置场景大小
-            scene_width = self.layout_size[0] * self.scene_scale
-            scene_height = self.layout_size[1] * self.scene_scale
-            self.scene.setSceneRect(0, 0, scene_width, scene_height)
-            
-            # 清空当前场景
-            self.scene.clear()
-            
-            # 根据components列表创建元件
-            components = data.get('components', [])
-            for comp in components:
-                self._create_item_from_state(comp)
-                
-            self.status_bar.showMessage(f"Layout loaded from {file_path}")
-            
-            # 更新组件列表
-            self.update_components_list()
-            
-        except Exception as e:
-            QMessageBox.critical(self, "Error", f"Failed to load file: {str(e)}")
-    
     def _create_item_from_state(self, component_state: Dict):
         """根据组件状态创建图形项"""
         try:
@@ -500,58 +473,8 @@ class MainWindow(QMainWindow):
         except Exception as e:
             print(f"Failed to create item from state: {e}")
     
-    def save_to_yaml(self):
-        """保存布局到YAML文件"""
-        file_path, _ = QFileDialog.getSaveFileName(
-            self, "Save Layout File", "", "YAML Files (*.yaml *.yml)"
-        )
-        
-        if not file_path:
-            return
-            
-        try:
-            # 🔄 从数据管理器获取组件数据（新方式）
-            print("[YAML保存] 从数据管理器获取组件数据")
-            all_components = self.data_sync.get_all_components()
-            
-            # 转换为UI格式（YAML保存需要UI格式）
-            components = []
-            for comp_data in all_components:
-                ui_comp_data = self._convert_manager_data_to_ui(comp_data)
-                components.append(ui_comp_data)
-            
-            print(f"[YAML保存] 准备保存 {len(components)} 个组件")
-                    
-            # 构建数据结构
-            data = {
-                'layout_info': {
-                    'size': self.layout_size,
-                    'thermal_conductivity': self.k,
-                    'mesh_resolution': self.mesh_resolution,
-                    'validity': True,
-                    'creation_time': "Generated from UI"
-                },
-                'components': components,
-                'boundary_conditions': {
-                    'Dirichlet': [],
-                    'Neumann': []
-                }
-            }
-            
-            # 写入YAML文件
-            with open(file_path, 'w', encoding='utf-8') as f:
-                yaml.dump(data, f, sort_keys=False, allow_unicode=True)
-                
-            self.status_bar.showMessage(f"Layout saved to {file_path}")
-            
-        except Exception as e:
-            QMessageBox.critical(self, "Error", f"Failed to save file: {str(e)}")
-    
     def load_from_json(self):
         """从JSON文件加载组件布局"""
-        if not NEW_FEATURES_AVAILABLE:
-            QMessageBox.warning(self, "功能不可用", "JSON功能需要新模块支持，请检查安装")
-            return
             
         file_path, _ = QFileDialog.getOpenFileName(
             self, "加载JSON组件文件", "", "JSON Files (*.json)"
@@ -607,10 +530,6 @@ class MainWindow(QMainWindow):
     
     def save_to_json(self):
         """保存组件布局到JSON文件"""
-        if not NEW_FEATURES_AVAILABLE:
-            QMessageBox.warning(self, "功能不可用", "JSON功能需要新模块支持，请检查安装")
-            return
-            
         file_path, _ = QFileDialog.getSaveFileName(
             self, "保存JSON组件文件", "", "JSON Files (*.json)"
         )
@@ -653,9 +572,6 @@ class MainWindow(QMainWindow):
     
     def run_thermal_simulation(self):
         """运行热仿真计算"""
-        if not NEW_FEATURES_AVAILABLE or self.thermal_backend is None:
-            QMessageBox.warning(self, "功能不可用", "热仿真功能需要新模块支持，请检查安装")
-            return
             
         try:
             # 🔄 从数据管理器获取组件数据（新方式）
@@ -822,7 +738,7 @@ class MainWindow(QMainWindow):
             scene_height = self.layout_size[1] * self.scene_scale
             
             # 使用新的统一图像集成接口
-            from imaging.image_integration_interface import QtMatplotlibIntegration, ImageIntegrationConfig
+            from graphics import GraphicsRenderer
             
             # 创建SDF图像
             pixmap = create_sdf_figure(sdf_array, scene_width, scene_height)
@@ -859,7 +775,7 @@ class MainWindow(QMainWindow):
             scene_height = self.layout_size[1] * self.scene_scale
             
             # 使用新的统一图像集成接口
-            from imaging.image_integration_interface import QtMatplotlibIntegration, ImageIntegrationConfig
+            from graphics import GraphicsRenderer
             
             # 创建温度场图像，使用泰森多边形可视化
             pixmap = create_temperature_figure(temp_array, scene_width, scene_height)
@@ -987,7 +903,7 @@ class MainWindow(QMainWindow):
                 scene_height = self.layout_size[1] * self.scene_scale
                 
                 # 使用专门的SDF图像创建函数（包含尺寸适配）
-                from ui_utils import create_sdf_figure
+                from ui.common import create_sdf_figure
                 pixmap = create_sdf_figure(sdf_array, scene_width, scene_height)
                 
                 print(f"[SDF计算] 图像尺寸: {pixmap.width()}x{pixmap.height()}, 场景尺寸: {scene_width}x{scene_height}")
@@ -1040,7 +956,7 @@ class MainWindow(QMainWindow):
                         scene_height = self.layout_size[1] * self.scene_scale
                         
                         # 使用专门的温度场图像创建函数
-                        from ui_utils import create_temperature_figure
+                        from ui.common import create_temperature_figure
                         pixmap = create_temperature_figure(result.field_data, scene_width, scene_height)
                         
                         print(f"[温度场计算] 图像尺寸: {pixmap.width()}x{pixmap.height()}, 场景尺寸: {scene_width}x{scene_height}")
@@ -1126,7 +1042,7 @@ class MainWindow(QMainWindow):
                         scene_height = self.layout_size[1] * self.scene_scale
                         
                         # 使用专门的温度场图像创建函数
-                        from ui_utils import create_temperature_figure
+                        from ui.common import create_temperature_figure
                         pixmap = create_temperature_figure(result.field_data, scene_width, scene_height)
                         
                         print(f"[温度场预测] 图像尺寸: {pixmap.width()}x{pixmap.height()}, 场景尺寸: {scene_width}x{scene_height}")
@@ -1214,7 +1130,7 @@ class MainWindow(QMainWindow):
                         scene_height = self.layout_size[1] * self.scene_scale
                         
                         # 使用专门的温度场图像创建函数
-                        from ui_utils import create_temperature_figure
+                        from ui.common import create_temperature_figure
                         pixmap = create_temperature_figure(result.field_data, scene_width, scene_height)
                         
                         print(f"[POD重构] 图像尺寸: {pixmap.width()}x{pixmap.height()}, 场景尺寸: {scene_width}x{scene_height}")
@@ -1232,11 +1148,7 @@ class MainWindow(QMainWindow):
                 return None
         
         # 注册回调
-        self.image_manager.register_compute_callback('sdf', compute_sdf)
-        self.image_manager.register_compute_callback('temperature', compute_temperature)
-        self.image_manager.register_compute_callback('pod_temperature', compute_pod_temperature)
-        self.image_manager.register_compute_callback('pod_reconstruction', compute_pod_reconstruction)
-        self.image_manager.register_compute_callback('voronoi', compute_voronoi)
+        # 注册计算回调已简化到graphics_manager内部
 
     
     def closeEvent(self, event):
@@ -1260,11 +1172,11 @@ class MainWindow(QMainWindow):
             int: 成功更新的传感器数量
         """
         # 获取图像管理器
-        from imaging.image_manager import get_image_manager
-        image_manager = get_image_manager()
+        from graphics import get_graphics_manager
+        graphics_manager = get_graphics_manager()
         
         # 检查POD温度场是否存在
-        if not image_manager.is_cached('pod_temperature'):
+        if not graphics_manager.is_cached('pod_temperature'):
             raise RuntimeError("POD温度场未计算，请先计算POD温度场")
         
         # 获取POD温度场数据

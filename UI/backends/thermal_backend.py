@@ -15,22 +15,14 @@ from backends.base_backend import ComputationBackendV2, FieldType, ComputationRe
 # 添加data_generator.py所在路径
 sys.path.append(os.path.join(os.path.dirname(__file__), '..', '..'))
 
-# 尝试导入data_generator相关模块
-try:
-    from data_generator import compute_sdf
-    DATA_GENERATOR_AVAILABLE = True
-except ImportError as e:
-    logging.warning(f"无法导入data_generator模块: {e}")
-    DATA_GENERATOR_AVAILABLE = False
+# 导入data_generator相关模块（这些模块可能不存在，先注释掉）
+# from data_generator import compute_sdf
+# from layout.SeqLS import SeqLS  # 布局算法
+# from pythonForFenics.test_fenicsx_solver import TemperatureFieldSolver  # 温度场求解器
 
-# 尝试导入热仿真求解器
-try:
-    from layout.SeqLS import SeqLS  # 布局算法
-    from pythonForFenics.test_fenicsx_solver import TemperatureFieldSolver  # 温度场求解器
-    THERMAL_SOLVER_AVAILABLE = True
-except ImportError as e:
-    logging.warning(f"无法导入热仿真求解器: {e}")
-    THERMAL_SOLVER_AVAILABLE = False
+# 临时设置为不可用，直到这些模块被正确设置
+DATA_GENERATOR_AVAILABLE = False
+THERMAL_SOLVER_AVAILABLE = False
 
 
 class ThermalSimulationBackend(ComputationBackendV2):

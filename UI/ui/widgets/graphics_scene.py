@@ -8,10 +8,9 @@ from PyQt6.QtWidgets import (QGraphicsScene, QGraphicsRectItem, QGraphicsEllipse
                              QMessageBox)
 from PyQt6.QtGui import QPen
 from PyQt6.QtCore import Qt, QRectF, QPointF, pyqtSignal
-from ui.widgets.graphics_items import RectItem, CircleItem, CapsuleItem, RadiatorItem, SensorPointItem, create_component_item
-from ui.common.ui_constants import Colors, MIN_COMPONENT_SIZE
-from ui.common.ui_utils import (generate_random_power, create_circle_rect_from_drag, 
-                      validate_drawing_bounds)
+from ui.components import ComponentItem, SensorItem, create_component_item
+from ui.common import (Colors, MIN_COMPONENT_SIZE, generate_random_power, 
+                      create_circle_rect_from_drag, validate_drawing_bounds)
 
 
 class CustomGraphicsScene(QGraphicsScene):
@@ -61,7 +60,7 @@ class CustomGraphicsScene(QGraphicsScene):
         clicked_item = self.itemAt(event.scenePos(), self.views()[0].transform())
         
         # 如果点击的是现有组件，允许选择和移动
-        if clicked_item and isinstance(clicked_item, (RectItem, CircleItem, CapsuleItem, RadiatorItem, SensorPointItem)):
+        if clicked_item and isinstance(clicked_item, (ComponentItem, SensorItem)):
             super().mousePressEvent(event)
             return
         
