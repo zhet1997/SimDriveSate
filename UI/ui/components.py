@@ -216,7 +216,7 @@ class ComponentItem(QGraphicsItem):
             
             # 同步位置到数据管理器
             try:
-                from ...data.data_synchronizer import get_data_synchronizer
+                from data_bridge.data_synchronizer import get_data_synchronizer
                 data_sync = get_data_synchronizer()
                 data_sync.handle_component_move(self.state.get('id'), self.pos())
             except Exception as e:

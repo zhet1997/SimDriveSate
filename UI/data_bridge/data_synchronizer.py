@@ -5,7 +5,7 @@ DataSynchronizer - 轻量级双向绑定
 
 from typing import Dict, List, Optional, Any
 from PyQt6.QtCore import QObject, pyqtSignal
-from data.component_manager import get_component_manager
+from .component_manager import get_component_manager
 
 
 class DataSynchronizer(QObject):
@@ -41,7 +41,7 @@ class DataSynchronizer(QObject):
     def handle_json_load(self, json_components: List[Dict]):
         """处理JSON文件加载"""
         print(f"[DataSync] JSON加载: {len(json_components)} 个组件")
-        self.component_manager.load_components(json_components)
+        self.component_manager.from_json_format(json_components)
     
     def handle_manual_draw(self, component_data: Dict) -> str:
         """处理手动绘制组件"""
@@ -58,15 +58,36 @@ class DataSynchronizer(QObject):
         print(f"[DataSync] 组件删除: {component_id}")
         self.component_manager.remove_component(component_id)
     
+    def handle_component_move(self, component_id: str, new_position):
+        """处理组件位置移动"""
+        # 获取新的像素坐标
+        pixel_x = new_position.x()
+        pixel_y = new_position.y()
+        
+        # 转换为米单位坐标 (假设场景比例为SCENE_SCALE)
+        from ui.common import SCENE_SCALE
+        meter_x = pixel_x / SCENE_SCALE
+        meter_y = pixel_y / SCENE_SCALE
+        
+        # 更新组件中心坐标
+        updates = {'center': [meter_x, meter_y]}
+        self.component_manager.update_component(component_id, updates)
+        print(f"[DataSync] 组件移动: {component_id} -> ({meter_x:.4f}, {meter_y:.4f})")
+    
     # === 数据获取接口 ===
     
     def get_all_components(self) -> List[Dict]:
         """获取所有组件数据"""
         return self.component_manager.get_all_components()
     
+    def get_components_for_json_export(self) -> List[Dict]:
+        """获取用于JSON导出的组件数据"""
+        return self.component_manager.to_json_format()
+    
     def get_components_for_calculation(self) -> List[Dict]:
-        """获取用于计算的组件数据"""
-        return self.component_manager.to_data_generator_format()
+        """获取用于计算的组件数据（JSON格式）"""
+        # 计算需要的是JSON格式数据（米单位坐标）
+        return self.component_manager.to_json_format()
     
     # === 🆕 选择同步处理 ===
     

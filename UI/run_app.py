@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import os
 from PyQt6.QtWidgets import QApplication
-from core.main_window import MainWindow
+from main_window import MainWindow
 from ui.common import setup_application_font
 
 # 添加UI目录到Python路径

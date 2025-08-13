@@ -7,6 +7,8 @@ __pycache__/
 *.py[cod]
 *$py.class
 *.so
+*.pyc
+*.backup
 .Python
 build/
 develop-eggs/
@@ -24,6 +26,7 @@ share/python-wheels/
 *.egg-info/
 .installed.cfg
 *.egg
+*.pyc
 MANIFEST
 
 # PyInstaller

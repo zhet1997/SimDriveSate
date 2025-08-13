@@ -122,12 +122,19 @@ class ComponentManager(QObject):
         for comp_data in components_data:
             self.add_component(comp_data)
     
-    # === 数据转换（简化版） ===
+    # === JSON格式转换 ===
     
-    def to_data_generator_format(self) -> List[Dict[str, Any]]:
-        """转换为data_generator.py格式（用于计算）"""
-        # 直接返回组件数据，让现有的计算后端处理
-        return list(self._components.values())
+    def to_json_format(self) -> List[Dict[str, Any]]:
+        """转换为JSON格式（用于保存和后端处理）"""
+        from .json_io import JSONProcessor
+        ui_components = list(self._components.values())
+        return JSONProcessor.ui_to_json_format(ui_components)
+    
+    def from_json_format(self, json_components: List[Dict[str, Any]]):
+        """从JSON格式加载组件数据"""
+        from .json_io import JSONProcessor
+        ui_components = JSONProcessor.json_to_ui_format(json_components)
+        self.load_components(ui_components)
     
     def get_statistics(self) -> Dict[str, Any]:
         """获取数据统计信息"""

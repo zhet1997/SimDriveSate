@@ -1,11 +1,15 @@
 """
-数据桥接模块
+数据管理模块
 """
 
-from data_bridge.json_handler import JSONComponentHandler
-from data_bridge.format_converter import DataFormatConverter
-from data_bridge.data_validator import ComponentDataValidator
+from .component_manager import ComponentManager, get_component_manager
+from .data_synchronizer import DataSynchronizer, get_data_synchronizer
+from .console_output_redirect import ConsoleOutputManager, get_output_manager
+from .json_io import JSONProcessor, load_components_from_json, save_components_to_json
 
 __all__ = [
-    'JSONComponentHandler', 'DataFormatConverter', 'ComponentDataValidator'
+    'ComponentManager', 'get_component_manager',
+    'DataSynchronizer', 'get_data_synchronizer', 
+    'ConsoleOutputManager', 'get_output_manager',
+    'JSONProcessor', 'load_components_from_json', 'save_components_to_json'
 ]

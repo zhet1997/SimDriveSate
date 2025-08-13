@@ -15,14 +15,19 @@ from PyQt6.QtCore import QThread, QTimer
 from ui.widgets.graphics_scene import CustomGraphicsScene
 from ui.components import create_component_item, ComponentItem
 from ui.controls import UnifiedControlPanel
-from computation.worker_thread import Worker
+from backends.worker_thread import Worker
 from ui.common import (SCENE_SCALE, DEFAULT_LAYOUT_SIZE, DEFAULT_THERMAL_CONDUCTIVITY,
                       DEFAULT_MESH_RESOLUTION, GRID_INTERVAL_METERS, Colors, Icons,
                       ComponentNames, SDFConfig, convert_component_to_meters, 
                       create_sdf_figure, create_temperature_figure, calculate_sdf_grid_shape)
 
-# 导入数据桥接和后端模块
-from data_bridge import JSONComponentHandler, DataFormatConverter
+# 导入新的管理器类
+from graphics.scene_manager import SceneManager
+from data_bridge.data_converter import DataConverter
+from ui.selection_manager import SelectionManager
+
+# 导入数据管理和后端模块
+from data_bridge import load_components_from_json, save_components_to_json
 from backends import ThermalSimulationBackend, FieldType
 from graphics import FieldVisualizer, ThermalVisualizer, GraphicsManager
 
@@ -68,6 +73,11 @@ class MainWindow(QMainWindow):
         self.view.setRenderHint(QPainter.RenderHint.TextAntialiasing)
         self.view.setDragMode(QGraphicsView.DragMode.RubberBandDrag)
         
+        # 初始化管理器
+        self.scene_manager = SceneManager(self.scene)
+        self.data_converter = DataConverter(self.scene_scale)
+        self.selection_manager = SelectionManager(self.scene)
+        
         # 设置场景大小
         self._setup_scene()
         
@@ -94,8 +104,8 @@ class MainWindow(QMainWindow):
         self.sidebar.update_components_list()
         
         # 初始化统一数据管理中心
-        from data.component_manager import get_component_manager
-        from data.data_synchronizer import get_data_synchronizer
+        from data_bridge.component_manager import get_component_manager
+        from data_bridge.data_synchronizer import get_data_synchronizer
         
         self.component_manager = get_component_manager()
         self.data_sync = get_data_synchronizer()
@@ -116,13 +126,13 @@ class MainWindow(QMainWindow):
         self.component_manager.component_removed.connect(
             lambda cid: (
                 print(f"[DEBUG] 组件删除: {cid}"),
-                self._remove_graphics_item_by_id(cid)
+                self.selection_manager.remove_graphics_item_by_id(cid)
             )
         )
         
 
         self.thermal_backend = ThermalSimulationBackend()
-        self.thermal_backend.initialize()
+        # self.thermal_backend.initialize()  # 新的后端不需要初始化
         
         # 🆕 初始化图像管理器
         from graphics import get_graphics_manager
@@ -180,90 +190,10 @@ class MainWindow(QMainWindow):
     
     def _setup_scene(self):
         """设置场景参数"""
-        scene_width = self.layout_size[0] * self.scene_scale
-        scene_height = self.layout_size[1] * self.scene_scale
-        self.scene.setSceneRect(0, 0, scene_width, scene_height)
-        
-        # 添加坐标网格
-        self._add_grid()
+        # 使用场景管理器设置场景
+        self.scene_manager.setup_scene(self.layout_size, self.scene_scale)
     
-    def _add_grid(self):
-        """添加坐标网格、比例尺和坐标标签"""
-        width, height = self.layout_size
-        scene_width = width * self.scene_scale
-        scene_height = height * self.scene_scale
-        grid_interval = GRID_INTERVAL_METERS * self.scene_scale
-        
-        # 绘制垂直线和X轴坐标标签
-        pen = QPen(QColor(*Colors.GRID_LINE), 1)
-        for i, x in enumerate(np.arange(0, scene_width + grid_interval, grid_interval)):
-            self.scene.addLine(x, 0, x, scene_height, pen)
-            # 添加X轴坐标标签（毫米单位）
-            x_mm = i * GRID_INTERVAL_METERS * 1000
-            if i % 2 == 0:  # 只显示偶数标签，避免拥挤
-                text_item = self.scene.addText(f"{x_mm:.0f}", QFont("Arial", 7))
-                text_item.setPos(x - 8, scene_height + 5)
-                text_item.setDefaultTextColor(QColor(*Colors.GRID_LABEL))
-            
-        # 绘制水平线和Y轴坐标标签
-        for i, y in enumerate(np.arange(0, scene_height + grid_interval, grid_interval)):
-            self.scene.addLine(0, y, scene_width, y, pen)
-            # 添加Y轴坐标标签（毫米单位）
-            y_mm = (height * 1000) - (i * GRID_INTERVAL_METERS * 1000)  # Y轴从上到下递减
-            if i % 2 == 0:  # 只显示偶数标签，避免拥挤
-                text_item = self.scene.addText(f"{y_mm:.0f}", QFont("Arial", 7))
-                text_item.setPos(-25, y - 8)
-                text_item.setDefaultTextColor(QColor(*Colors.GRID_LABEL))
-            
-        # 绘制边界
-        border_pen = QPen(QColor(*Colors.BORDER_LINE), 2)
-        self.scene.addRect(0, 0, scene_width, scene_height, border_pen)
-        
-        # 添加坐标轴单位标识
-        x_unit_label = self.scene.addText("X (mm)", QFont("Arial", 8, QFont.Weight.Bold))
-        x_unit_label.setPos(scene_width/2 - 20, scene_height + 20)
-        x_unit_label.setDefaultTextColor(QColor(*Colors.GRID_LABEL))
-        
-        y_unit_label = self.scene.addText("Y (mm)", QFont("Arial", 8, QFont.Weight.Bold))
-        y_unit_label.setPos(-55, scene_height/2 - 10)
-        y_unit_label.setDefaultTextColor(QColor(*Colors.GRID_LABEL))
-        y_unit_label.setRotation(-90)  # 垂直显示
-        
-        # 添加比例尺
-        self._add_scale_ruler()
-    
-    def _add_scale_ruler(self):
-        """添加比例尺"""
-        width, height = self.layout_size
-        scene_width = width * self.scene_scale
-        scene_height = height * self.scene_scale
-        
-        # 比例尺位置（右下角）
-        ruler_x = scene_width - 80
-        ruler_y = scene_height - 30
-        
-        # 比例尺长度（20mm）
-        ruler_length_mm = 20
-        ruler_length_pixels = (ruler_length_mm / 1000) * self.scene_scale
-        
-        # 绘制比例尺线条
-        ruler_pen = QPen(QColor(0, 0, 0), 2)
-        self.scene.addLine(ruler_x, ruler_y, ruler_x + ruler_length_pixels, ruler_y, ruler_pen)
-        
-        # 比例尺端点标记
-        self.scene.addLine(ruler_x, ruler_y - 3, ruler_x, ruler_y + 3, ruler_pen)
-        self.scene.addLine(ruler_x + ruler_length_pixels, ruler_y - 3, 
-                          ruler_x + ruler_length_pixels, ruler_y + 3, ruler_pen)
-        
-        # 比例尺标签
-        scale_text = self.scene.addText(f"{ruler_length_mm}mm", QFont("Arial", 9, QFont.Weight.Bold))
-        scale_text.setPos(ruler_x + ruler_length_pixels/2 - 15, ruler_y - 20)
-        scale_text.setDefaultTextColor(QColor(0, 0, 0))
-        
-        # 比例尺背景框（提高可读性）
-        scale_bg = self.scene.addRect(ruler_x - 5, ruler_y - 25, ruler_length_pixels + 35, 35,
-                                     QPen(QColor(200, 200, 200)), QColor(255, 255, 255, 200))
-        scale_bg.setZValue(-1)  # 背景在后面
+
     
     def _create_toolbar(self):
         """创建主工具栏"""
@@ -295,7 +225,7 @@ class MainWindow(QMainWindow):
         self.right_panel = self.control_panel
         
         # 设置输出重定向
-        from data.console_output_redirect import get_output_manager
+        from data_bridge.console_output_redirect import get_output_manager
         self.output_manager = get_output_manager()
         if hasattr(self.control_panel, 'console_output'):
             self.output_manager.setup_redirection(self.control_panel)
@@ -457,21 +387,7 @@ class MainWindow(QMainWindow):
     
     def _create_item_from_state(self, component_state: Dict):
         """根据组件状态创建图形项"""
-        try:
-            # 创建图形元件
-            item = create_component_item(component_state)
-            
-            # 添加到场景
-            self.scene.addItem(item)
-            x, y = component_state['coords']
-            # 如果坐标是米单位，需要转换为像素单位
-            if x <= self.layout_size[0] and y <= self.layout_size[1]:  # 检查是否为米单位
-                x *= self.scene_scale
-                y *= self.scene_scale
-            item.setPos(x, y)  # 设置位置
-            
-        except Exception as e:
-            print(f"Failed to create item from state: {e}")
+        return self.data_converter.create_item_from_state(self.scene, component_state, self.layout_size)
     
     def load_from_json(self):
         """从JSON文件加载组件布局"""
@@ -485,20 +401,13 @@ class MainWindow(QMainWindow):
             
         try:
             # 使用JSON处理器加载数据
-            components_dg, metadata = JSONComponentHandler.load_components_from_json(file_path)
+            ui_components = load_components_from_json(file_path)
             
             # 转换为UI格式
-            ui_components = DataFormatConverter.data_generator_to_ui(components_dg, self.scene_scale)
+            # 数据已经是UI格式，无需转换
             
-            # 更新布局参数（如果元数据中有）
-            if "layout_info" in metadata:
-                layout_info = metadata["layout_info"]
-                if "size" in layout_info:
-                    self.layout_size = tuple(layout_info["size"])
-                if "thermal_conductivity" in layout_info:
-                    self.k = layout_info["thermal_conductivity"]
-                if "mesh_resolution" in layout_info:
-                    self.mesh_resolution = tuple(layout_info["mesh_resolution"])
+            # 直接加载UI格式的组件数据，不需要处理元数据
+            # 注释：新的JSON处理器只关注组件数据，元数据处理已简化
             
             # 设置场景大小
             scene_width = self.layout_size[0] * self.scene_scale
@@ -507,18 +416,18 @@ class MainWindow(QMainWindow):
             
             # 清空当前场景
             self.scene.clear()
-            self._add_grid()  # 重新添加网格
+            self.scene_manager.add_grid(self.layout_size, self.scene_scale)  # 重新添加网格
             
             # 🔄 使用数据同步器处理JSON加载（新方式）
-            print(f"[JSON加载] 通过数据管理器加载 {len(components_dg)} 个组件")
-            self.data_sync.handle_json_load(components_dg)
+            print(f"[JSON加载] 通过数据管理器加载 {len(ui_components)} 个组件")
+            self.data_sync.handle_json_load(ui_components)
             
             # 🔄 从数据管理器重新创建UI显示
             all_components = self.data_sync.get_all_components()
             for comp_data in all_components:
                 # 将数据管理器格式转换为UI显示格式
-                ui_comp_data = self._convert_manager_data_to_ui(comp_data)
-                self._create_item_from_ui_state(ui_comp_data)
+                ui_comp_data = self.data_converter.convert_manager_data_to_ui(comp_data)
+                self.data_converter.create_item_from_ui_state(self.scene, ui_comp_data)
             
             self.status_bar.showMessage(f"从JSON文件加载了 {len(all_components)} 个组件: {file_path}")
             
@@ -540,32 +449,20 @@ class MainWindow(QMainWindow):
         try:
             # 🔄 从数据管理器获取组件数据（新方式）
             print("[JSON保存] 从数据管理器获取组件数据")
-            dg_components = self.data_sync.get_components_for_calculation()
+            all_components = self.data_sync.get_all_components()
             
-            if not dg_components:
+            if not all_components:
                 QMessageBox.warning(self, "警告", "没有组件可保存")
                 return
             
-            print(f"[JSON保存] 准备保存 {len(dg_components)} 个组件")
+            print(f"[JSON保存] 准备保存 {len(all_components)} 个组件")
             
-            # 构建元数据
-            metadata = {
-                "layout_domain": self.layout_size,
-                "thermal_conductivity": self.k,
-                "mesh_resolution": self.mesh_resolution,
-                "creation_time": "Generated from UI",
-                "total_components": len(dg_components)
-            }
+            # 注释：新的JSON处理器不需要元数据，只保存组件数据
             
-            # 保存为JSON文件
-            JSONComponentHandler.save_components_to_json(
-                components=dg_components,
-                file_path=file_path,
-                metadata=metadata,
-                format_type="full_sample"
-            )
+            # 保存为JSON文件（自动转换为JSON格式）
+            save_components_to_json(all_components, file_path)
             
-            self.status_bar.showMessage(f"保存了 {len(dg_components)} 个组件到JSON文件: {file_path}")
+            self.status_bar.showMessage(f"保存了 {len(all_components)} 个组件到JSON文件: {file_path}")
             
         except Exception as e:
             QMessageBox.critical(self, "保存失败", f"无法保存JSON文件: {str(e)}")
@@ -576,22 +473,28 @@ class MainWindow(QMainWindow):
         try:
             # 🔄 从数据管理器获取组件数据（新方式）
             print("[热仿真] 从数据管理器获取组件数据")
-            dg_components = self.data_sync.get_components_for_calculation()
+            # 获取JSON格式的组件数据用于热仿真
+            json_components = self.data_sync.get_components_for_json_export()
             
-            if not dg_components:
+            if not json_components:
                 QMessageBox.warning(self, "警告", "没有组件可进行热仿真")
                 return
             
-            print(f"[热仿真] 获取到 {len(dg_components)} 个组件用于计算")
+            print(f"[热仿真] 获取到 {len(json_components)} 个组件用于计算")
             
             # 🔧 添加详细的输入数据日志
             print(f"[热仿真] 输入组件数据:")
-            for i, comp in enumerate(dg_components[:3]):  # 只显示前3个组件
-                print(f"  组件{i}: center={comp.get('center')}, power={comp.get('power')}, type={comp.get('type')}")
+            for i, comp in enumerate(json_components[:3]):  # 只显示前3个组件
+                print(f"  组件{i}: center={comp.get('center')}, power={comp.get('power')}, shape={comp.get('shape')}")
             
             # 创建热仿真输入数据
-            input_data = DataFormatConverter.create_thermal_simulation_input(
-                components=dg_components,
+            # 添加backend路径
+            import sys
+            import os
+            sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
+            from backend.thermal.thermal_format_converter import ThermalFormatConverter
+            input_data = ThermalFormatConverter.create_thermal_simulation_input(
+                json_components=json_components,
                 layout_domain=self.layout_size,
                 boundary_temperature=298.0  # 默认室温
             )
@@ -621,48 +524,7 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "错误", f"热仿真过程中发生错误: {str(e)}")
             self.status_bar.showMessage("热仿真计算失败")
     
-    def _convert_manager_data_to_ui(self, comp_data: Dict) -> Dict:
-        """将数据管理器格式转换为UI显示格式"""
-        ui_data = {
-            'id': comp_data.get('id'),
-            'type': comp_data.get('type', comp_data.get('shape')),  # 兼容shape字段
-            'power': comp_data.get('power', 0.0)
-        }
-        
-        # 转换坐标（从米到像素）
-        center = comp_data.get('center', [0, 0])
-        ui_data['coords'] = (center[0] * self.scene_scale, center[1] * self.scene_scale)
-        
-        # 转换尺寸（根据类型处理）
-        comp_type = ui_data['type']
-        if comp_type == 'rect':
-            width = comp_data.get('width', 0.01) * self.scene_scale
-            height = comp_data.get('height', 0.01) * self.scene_scale
-            ui_data['size'] = [width, height]
-        elif comp_type == 'circle':
-            radius = comp_data.get('radius', 0.005) * self.scene_scale
-            ui_data['size'] = [radius * 2, radius * 2]  # 直径
-            ui_data['radius'] = radius
-        elif comp_type == 'capsule':
-            length = comp_data.get('length', 0.02) * self.scene_scale
-            width = comp_data.get('width', 0.01) * self.scene_scale
-            ui_data['size'] = [length, width]
-        
-        return ui_data
-    
-    def _create_item_from_ui_state(self, ui_component_state: Dict):
-        """根据UI组件状态创建图形项"""
-        try:
-            # 创建图形元件
-            item = create_component_item(ui_component_state)
-            
-            # 添加到场景
-            self.scene.addItem(item)
-            x, y = ui_component_state['coords']
-            item.setPos(x, y)  # UI坐标已经是像素单位
-            
-        except Exception as e:
-            print(f"Failed to create item from UI state: {e}")
+
     
     def _display_thermal_result(self, thermal_result):
         """显示热仿真结果"""
@@ -823,7 +685,7 @@ class MainWindow(QMainWindow):
         
         # 2. 高亮对应的图形元件
         try:
-            self._highlight_component_in_scene(component_id)
+            self.selection_manager.highlight_component_in_scene(component_id)
         except Exception as e:
             print(f"[MainWindow] 图形高亮失败: {e}")
     
@@ -833,46 +695,9 @@ class MainWindow(QMainWindow):
         
         # 清除所有图形元件的高亮
         try:
-            self._clear_all_highlights()
+            self.selection_manager.clear_all_highlights()
         except Exception as e:
             print(f"[MainWindow] 清除高亮失败: {e}")
-    
-    def _highlight_component_in_scene(self, component_id: str):
-        """在场景中高亮指定组件"""
-        # 首先清除所有高亮
-        self._clear_all_highlights()
-        
-        # 查找并高亮指定组件
-        for item in self.scene.items():
-            if hasattr(item, 'get_state') and hasattr(item, 'set_highlighted'):
-                state = item.get_state()
-                if state.get('id') == component_id:
-                    item.set_highlighted(True)
-                    print(f"[MainWindow] 高亮组件: {component_id}")
-                    break
-    
-    def _clear_all_highlights(self):
-        """清除场景中所有组件的高亮"""
-        for item in self.scene.items():
-            if hasattr(item, 'set_highlighted'):
-                item.set_highlighted(False)
-    
-    def _remove_graphics_item_by_id(self, component_id: str):
-        """🆕 通过组件ID从场景中移除对应的图像项"""
-        try:
-            for item in self.scene.items():
-                if hasattr(item, 'get_state'):
-                    state = item.get_state()
-                    if state.get('id') == component_id:
-                        print(f"[MainWindow] 从场景移除组件图像: {component_id}")
-                        self.scene.removeItem(item)
-                        # 强制刷新场景
-                        self.scene.update()
-                        for view in self.scene.views():
-                            view.update()
-                        break
-        except Exception as e:
-            print(f"[MainWindow] 移除图像项失败: {e}")
     
     def _register_image_compute_callbacks(self):
         """注册图像计算回调函数"""
@@ -916,14 +741,18 @@ class MainWindow(QMainWindow):
         # 温度场计算回调
         def compute_temperature(input_data=None):
             if input_data is None:
-                # 🔧 使用与旧版本相同的数据格式化方式
-                print("[温度场计算回调] 使用DataFormatConverter进行数据格式化")
-                dg_components = self.data_sync.get_components_for_calculation()
+                # 🔧 使用新的数据格式化方式
+                print("[温度场计算回调] 使用ThermalFormatConverter进行数据格式化")
+                json_components = self.data_sync.get_components_for_json_export()
                 
-                # 使用旧版本的数据格式化器
-                from data_bridge.format_converter import DataFormatConverter
-                input_data = DataFormatConverter.create_thermal_simulation_input(
-                    components=dg_components,
+                # 使用迁移后的热仿真格式化器
+                # 添加backend路径
+                import sys
+                import os
+                sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
+                from backend.thermal.thermal_format_converter import ThermalFormatConverter
+                input_data = ThermalFormatConverter.create_thermal_simulation_input(
+                    json_components=json_components,
                     layout_domain=self.layout_size,  # 使用当前布局尺寸
                     boundary_temperature=298.0  # 默认室温
                 )

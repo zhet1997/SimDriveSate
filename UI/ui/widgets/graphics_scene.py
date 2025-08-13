@@ -416,7 +416,7 @@ class CustomGraphicsScene(QGraphicsScene):
                 manager_data['width'] = rect.height() / scene_scale
             
             # 通过数据同步器添加组件
-            from data.data_synchronizer import get_data_synchronizer
+            from data_bridge.data_synchronizer import get_data_synchronizer
             data_sync = get_data_synchronizer()
             component_id = data_sync.handle_manual_draw(manager_data)
             
@@ -428,8 +428,8 @@ class CustomGraphicsScene(QGraphicsScene):
             # 将数据管理器格式转换为UI格式
             if self.views():
                 main_window = self.views()[0].window()
-                if hasattr(main_window, '_convert_manager_data_to_ui'):
-                    ui_comp_data = main_window._convert_manager_data_to_ui(comp_data)
+                if hasattr(main_window, 'data_converter'):
+                    ui_comp_data = main_window.data_converter.convert_manager_data_to_ui(comp_data)
                     
                     # 创建图形项
                     item = create_component_item(ui_comp_data)
@@ -439,6 +439,12 @@ class CustomGraphicsScene(QGraphicsScene):
                     item.setPos(center_x, center_y)
                     
                     print(f"[手动绘制] UI显示创建成功: {ui_comp_data['type']}")
+                else:
+                    # 如果没有data_converter，使用原有方式
+                    print("[手动绘制] 没有找到data_converter，使用原有方式")
+                    item = create_component_item(component_state)
+                    self.addItem(item)
+                    item.setPos(center_x, center_y)
         
         except Exception as e:
             print(f"[手动绘制] 数据管理器处理失败，使用原有方式: {e}")
