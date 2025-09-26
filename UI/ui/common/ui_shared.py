@@ -410,9 +410,8 @@ def create_matplotlib_figure(data_array: np.ndarray, scene_width: float, scene_h
 
 def create_sdf_figure(sdf_array: np.ndarray, scene_width: float, scene_height: float) -> QPixmap:
     """创建SDF图像（向后兼容的封装函数）"""
-    from graphics import get_graphics_manager
-    graphics_manager = get_graphics_manager()
-    return graphics_manager.create_sdf_background(sdf_array, scene_width, scene_height)
+    from graphics.visualizers import FieldVisualizer
+    return FieldVisualizer.visualize_field(sdf_array, scene_width, scene_height, field_type="sdf")
 
 
 def create_temperature_figure(temp_array: np.ndarray, scene_width: float, scene_height: float) -> QPixmap:
@@ -422,9 +421,9 @@ def create_temperature_figure(temp_array: np.ndarray, scene_width: float, scene_
     return graphics_manager.create_temperature_background(temp_array, scene_width, scene_height)
 
 
-def convert_component_to_meters(component_state: Dict, scene_scale: float = SCENE_SCALE) -> Dict:
-    """将组件状态中的坐标和尺寸转换为米单位"""
-    state = component_state.copy()
+def convert_element_to_meters(element_state: Dict, scene_scale: float = SCENE_SCALE) -> Dict:
+    """将元件状态中的坐标和尺寸转换为米单位"""
+    state = element_state.copy()
     
     # 转换坐标
     coords = state['coords']
@@ -583,7 +582,7 @@ __all__ = [
     'convert_coords_to_pixels', 'convert_size_to_meters', 'convert_size_to_pixels',
     
     # 工具函数
-    'generate_random_power', 'create_circle_rect_from_drag', 'convert_component_to_meters',
+    'generate_random_power', 'create_circle_rect_from_drag', 'convert_element_to_meters',
     'setup_application_font', 'create_component_font', 'format_position_text', 
     'format_size_text', 'format_temperature_text', 'validate_drawing_bounds',
     'calculate_sdf_grid_shape',

@@ -16,18 +16,29 @@ class SelectionManager:
     
     def highlight_component_in_scene(self, component_id: str):
         """在场景中高亮指定组件"""
-        # 首先清除所有高亮
-        self.clear_all_highlights()
-        
-        # 查找并高亮指定组件
+        # 检查是否已经是当前选中的组件
+        if self.selected_component_id == component_id:
+            print(f"[SelectionManager] 组件 {component_id} 已经被选中，跳过重新高亮")
+            return
+            
+        # 清除所有高亮并高亮新组件
+        found_component = False
         for item in self.scene.items():
             if hasattr(item, 'get_state') and hasattr(item, 'set_highlighted'):
                 state = item.get_state()
                 if state.get('id') == component_id:
+                    # 高亮新选中的组件
                     item.set_highlighted(True)
-                    self.selected_component_id = component_id
-                    print(f"[SelectionManager] 高亮组件: {component_id}")
-                    break
+                    found_component = True
+                    print(f"[SelectionManager] 切换高亮到组件: {component_id}")
+                else:
+                    # 取消其他组件的高亮
+                    item.set_highlighted(False)
+        
+        if found_component:
+            self.selected_component_id = component_id
+        else:
+            print(f"[SelectionManager] 警告：未找到组件 {component_id}")
     
     def clear_all_highlights(self):
         """清除场景中所有组件的高亮"""

@@ -12,10 +12,10 @@ from ui.common import Colors, create_component_font
 class ComponentItem(QGraphicsItem):
     """统一组件类 - 支持所有形状类型"""
     
-    def __init__(self, component_state: Dict):
+    def __init__(self, element_state: Dict):
         super().__init__()
-        self.state = component_state
-        self.component_type = component_state.get('type', 'rect')
+        self.state = element_state
+        self.component_type = element_state.get('type', 'rect')
         
         # 设置基本属性
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable)
@@ -193,7 +193,7 @@ class ComponentItem(QGraphicsItem):
         if power > 0:
             painter.setFont(self.font)
             painter.setPen(QPen(QColor(0, 0, 0), 1))
-            power_text = f"{power:.1f}W"
+            power_text = f"{power:.1f}Wm⁻²"
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, power_text)
     
     # === 拖拽处理方法（保持不变） ===
@@ -202,6 +202,18 @@ class ComponentItem(QGraphicsItem):
         if event.button() == Qt.MouseButton.LeftButton:
             self.is_dragging = True
             self.drag_start_pos = event.pos()
+            
+            # 触发组件选择事件
+            # try:
+            from data_bridge.data_synchronizer import get_data_synchronizer
+            data_sync = get_data_synchronizer()
+            component_id = self.state.get('id')
+            if component_id:
+                print(f"[ComponentItem] 图形点击触发选择: {component_id}")
+                data_sync.handle_component_selection(component_id)
+            # except Exception as e:
+            #     print(f"[ComponentItem] 选择事件失败: {e}")
+        
         super().mousePressEvent(event)
     
     def mouseMoveEvent(self, event):
@@ -228,8 +240,8 @@ class ComponentItem(QGraphicsItem):
 class SensorItem(ComponentItem):
     """传感器专用组件 - 功能差异较大，保持独立"""
     
-    def __init__(self, component_state: Dict):
-        super().__init__(component_state)
+    def __init__(self, element_state: Dict):
+        super().__init__(element_state)
         self.component_type = 'sensor'
     
     def boundingRect(self) -> QRectF:
@@ -261,11 +273,11 @@ class SensorItem(ComponentItem):
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, temp_text)
 
 
-def create_component_item(component_state: Dict):
-    """组件工厂函数 - 简化版本"""
-    component_type = component_state.get('type', 'rect')
+def create_component_item(element_state: Dict):
+    """元件工厂函数 - 简化版本"""
+    element_type = element_state.get('type', 'rect')
     
-    if component_type == 'sensor':
-        return SensorItem(component_state)
+    if element_type == 'sensor':
+        return SensorItem(element_state)
     else:
-        return ComponentItem(component_state)
+        return ComponentItem(element_state)

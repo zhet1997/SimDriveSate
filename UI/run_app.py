@@ -5,7 +5,6 @@
 
 import sys
 from pathlib import Path
-import sys
 import os
 from PyQt6.QtWidgets import QApplication
 from main_window import MainWindow

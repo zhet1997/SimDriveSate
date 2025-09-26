@@ -19,7 +19,7 @@ __all__ = [
     'convert_coords_to_pixels', 'convert_size_to_meters', 'convert_size_to_pixels',
     
     # 工具函数
-    'generate_random_power', 'create_circle_rect_from_drag', 'convert_component_to_meters',
+    'generate_random_power', 'create_circle_rect_from_drag', 'convert_element_to_meters',
     'setup_application_font', 'create_component_font', 'format_position_text', 
     'format_size_text', 'format_temperature_text', 'validate_drawing_bounds',
     'calculate_sdf_grid_shape',

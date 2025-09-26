@@ -18,7 +18,7 @@ from ui.controls import UnifiedControlPanel
 from backends.worker_thread import Worker
 from ui.common import (SCENE_SCALE, DEFAULT_LAYOUT_SIZE, DEFAULT_THERMAL_CONDUCTIVITY,
                       DEFAULT_MESH_RESOLUTION, GRID_INTERVAL_METERS, Colors, Icons,
-                      ComponentNames, SDFConfig, convert_component_to_meters, 
+                      ComponentNames, SDFConfig, convert_element_to_meters, 
                       create_sdf_figure, create_temperature_figure, calculate_sdf_grid_shape)
 
 # 导入新的管理器类
@@ -96,6 +96,9 @@ class MainWindow(QMainWindow):
         
         # 存储计算结果图像
         self.result_image: Optional[np.ndarray] = None
+        
+        # 初始化绘制模式状态
+        self._current_draw_mode = None
         
         # 设置初始绘制模式为None（选择模式）
         self.set_draw_mode(None)
@@ -212,17 +215,13 @@ class MainWindow(QMainWindow):
         # 添加分隔符
         toolbar.addSeparator()
         
-        # 热仿真按钮
-        thermal_action = QAction("🔥 热仿真", self)
-        thermal_action.triggered.connect(self.run_thermal_simulation)
-        toolbar.addAction(thermal_action)
+        # 热仿真功能已移至右侧面板"计算温度场"按钮
     
     def _create_unified_panels(self):
         """创建统一控制面板"""
         self.control_panel = UnifiedControlPanel(self)
-        # 为兼容性保留引用
+        # 保留sidebar引用用于其他兼容性调用（待清理）
         self.sidebar = self.control_panel
-        self.right_panel = self.control_panel
         
         # 设置输出重定向
         from data_bridge.console_output_redirect import get_output_manager
@@ -250,23 +249,22 @@ class MainWindow(QMainWindow):
     def toggle_draw_mode(self, mode: str):
         """切换绘制模式（支持取消选中）"""
         # 获取当前按钮状态
-        current_button = getattr(self.sidebar, f'{mode}_button')
+        current_button = getattr(self.control_panel, f'_{mode}_button', None)
         
+        if not current_button:
+            return
+            
+        # 简化逻辑：根据按钮当前状态决定操作
         if current_button.isChecked():
-            # 如果当前按钮被选中，激活该模式
-            # 先取消其他按钮
-            self.sidebar.rect_button.setChecked(mode == 'rect')
-            self.sidebar.circle_button.setChecked(mode == 'circle')
-            self.sidebar.capsule_button.setChecked(mode == 'capsule')
-            self.sidebar.radiator_button.setChecked(mode == 'radiator')
+            # 按钮被选中，激活该模式
+            print(f"[MainWindow] 激活绘制模式: {mode}")
             self.set_draw_mode(mode)
+            self._current_draw_mode = mode
         else:
-            # 如果当前按钮被取消选中，进入None模式
-            self.sidebar.rect_button.setChecked(False)
-            self.sidebar.circle_button.setChecked(False)
-            self.sidebar.capsule_button.setChecked(False)
-            self.sidebar.radiator_button.setChecked(False)
+            # 按钮被取消选中，进入None模式
+            print(f"[MainWindow] 取消绘制模式: {mode}")
             self.set_draw_mode(None)
+            self._current_draw_mode = None
     
     def set_draw_mode(self, mode):
         """设置绘制模式并更新状态"""
@@ -284,8 +282,7 @@ class MainWindow(QMainWindow):
         """SDF显示开关回调"""
         self.sdf_visible = checked
         # 🔄 SDF控件现在在右侧面板中
-        if hasattr(self, 'right_panel'):
-            self.right_panel.sdf_update_button.setVisible(checked)
+        self.control_panel.set_sdf_controls_visibility(checked)
         
         # 安全检查：确保对象有效且未被删除
         if self.sdf_background_item is not None:
@@ -308,6 +305,9 @@ class MainWindow(QMainWindow):
     def update_components_list(self):
         """更新组件列表显示"""
         self.sidebar.update_components_list()
+        
+        # 🆕 同时更新图形场景中的组件显示
+        self.update_graphics_components()
     
     def update_component_power(self, component_item, new_power):
         """更新组件功率值"""
@@ -315,7 +315,36 @@ class MainWindow(QMainWindow):
             component_item.state['power'] = new_power
             # 触发重绘以更新显示的功率值
             component_item.update()
-            self.status_bar.showMessage(f"Updated power to {new_power:.1f}W")
+            self.status_bar.showMessage(f"Updated power to {new_power:.1f}Wm⁻²")
+    
+    def update_graphics_components(self):
+        """更新图形场景中所有组件的显示数据"""
+        try:
+            # 获取最新的组件数据
+            latest_components = self.data_sync.get_all_components()
+            
+            # 为每个组件创建ID到数据的映射
+            data_map = {comp['id']: comp for comp in latest_components}
+            
+            # 遍历图形场景中的所有组件项
+            for item in self.scene.items():
+                if hasattr(item, 'state') and 'id' in item.state:
+                    component_id = item.state['id']
+                    if component_id in data_map:
+                        # 获取最新数据并转换为UI格式
+                        latest_data = data_map[component_id]
+                        ui_data = self.data_converter.convert_physical_to_ui(latest_data)
+                        
+                        # 更新组件项的状态数据
+                        item.state.update(ui_data)
+                        
+                        # 触发重绘以显示最新数据
+                        item.update()
+            
+            print(f"[主窗口] 图形组件显示已更新")
+            
+        except Exception as e:
+            print(f"[主窗口] 更新图形组件显示失败: {e}")
     
     def set_sensor_placement_mode(self, enabled: bool):
         """设置测点放置模式"""
@@ -325,20 +354,15 @@ class MainWindow(QMainWindow):
         # 更新测点按钮状态
         if enabled:
             # 启用测点模式
-            self.sidebar.add_sensor_button.setChecked(True)
-            self.sidebar.select_mode_button.setChecked(False)
+            self.control_panel.set_sensor_mode_state(True)
             
             # 取消所有绘制模式
-            self.sidebar.rect_button.setChecked(False)
-            self.sidebar.circle_button.setChecked(False)
-            self.sidebar.capsule_button.setChecked(False)
-            self.sidebar.radiator_button.setChecked(False)
+            self.control_panel.set_drawing_mode_buttons_state(None)
             self.set_draw_mode(None)
             self.status_bar.showMessage("测点放置模式已激活 - 请在画布上点击放置测点")
         else:
             # 禁用测点模式，进入选择模式
-            self.sidebar.add_sensor_button.setChecked(False)
-            self.sidebar.select_mode_button.setChecked(True)
+            self.control_panel.set_sensor_mode_state(False)
             self.status_bar.showMessage("选择模式已激活")
     
     def execute_temperature_reconstruction(self):
@@ -385,9 +409,9 @@ class MainWindow(QMainWindow):
         except Exception as e:
             QMessageBox.critical(self, "重构失败", f"温度场重构失败: {str(e)}")
     
-    def _create_item_from_state(self, component_state: Dict):
-        """根据组件状态创建图形项"""
-        return self.data_converter.create_item_from_state(self.scene, component_state, self.layout_size)
+    def _create_item_from_state(self, element_state: Dict):
+        """根据元件状态创建图形项"""
+        return self.data_converter.create_item_from_state(self.scene, element_state, self.layout_size)
     
     def load_from_json(self):
         """从JSON文件加载组件布局"""
@@ -400,14 +424,11 @@ class MainWindow(QMainWindow):
             return
             
         try:
-            # 使用JSON处理器加载数据
-            ui_components = load_components_from_json(file_path)
+            # 使用JSON处理器加载数据为物理格式
+            physical_components = load_components_from_json(file_path)
             
-            # 转换为UI格式
-            # 数据已经是UI格式，无需转换
-            
-            # 直接加载UI格式的组件数据，不需要处理元数据
-            # 注释：新的JSON处理器只关注组件数据，元数据处理已简化
+            # 注释：JSON加载器现在返回物理格式数据（米单位）
+            # 直接存储到数据中心，UI转换在需要显示时进行
             
             # 设置场景大小
             scene_width = self.layout_size[0] * self.scene_scale
@@ -418,18 +439,18 @@ class MainWindow(QMainWindow):
             self.scene.clear()
             self.scene_manager.add_grid(self.layout_size, self.scene_scale)  # 重新添加网格
             
-            # 🔄 使用数据同步器处理JSON加载（新方式）
-            print(f"[JSON加载] 通过数据管理器加载 {len(ui_components)} 个组件")
-            self.data_sync.handle_json_load(ui_components)
+            # 🔄 加载物理格式数据到组件管理器
+            print(f"[JSON加载] 加载物理格式数据 {len(physical_components)} 个组件")
+            self.component_manager.load_components(physical_components)
             
             # 🔄 从数据管理器重新创建UI显示
             all_components = self.data_sync.get_all_components()
-            for comp_data in all_components:
-                # 将数据管理器格式转换为UI显示格式
-                ui_comp_data = self.data_converter.convert_manager_data_to_ui(comp_data)
-                self.data_converter.create_item_from_ui_state(self.scene, ui_comp_data)
+            for physical_element in all_components:
+                # 将物理格式转换为UI显示格式
+                ui_element_data = self.data_converter.convert_physical_to_ui(physical_element)
+                self.data_converter.create_item_from_ui_state(self.scene, ui_element_data)
             
-            self.status_bar.showMessage(f"从JSON文件加载了 {len(all_components)} 个组件: {file_path}")
+            self.status_bar.showMessage(f"从JSON文件加载了 {len(physical_components)} 个组件: {file_path}")
             
             # UI更新会通过信号自动触发，但这里手动调用确保同步
             self.update_components_list()
@@ -466,93 +487,6 @@ class MainWindow(QMainWindow):
             
         except Exception as e:
             QMessageBox.critical(self, "保存失败", f"无法保存JSON文件: {str(e)}")
-    
-    def run_thermal_simulation(self):
-        """运行热仿真计算"""
-            
-        try:
-            # 🔄 从数据管理器获取组件数据（新方式）
-            print("[热仿真] 从数据管理器获取组件数据")
-            # 获取JSON格式的组件数据用于热仿真
-            json_components = self.data_sync.get_components_for_json_export()
-            
-            if not json_components:
-                QMessageBox.warning(self, "警告", "没有组件可进行热仿真")
-                return
-            
-            print(f"[热仿真] 获取到 {len(json_components)} 个组件用于计算")
-            
-            # 🔧 添加详细的输入数据日志
-            print(f"[热仿真] 输入组件数据:")
-            for i, comp in enumerate(json_components[:3]):  # 只显示前3个组件
-                print(f"  组件{i}: center={comp.get('center')}, power={comp.get('power')}, shape={comp.get('shape')}")
-            
-            # 创建热仿真输入数据
-            # 添加backend路径
-            import sys
-            import os
-            sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
-            from backend.thermal.thermal_format_converter import ThermalFormatConverter
-            input_data = ThermalFormatConverter.create_thermal_simulation_input(
-                json_components=json_components,
-                layout_domain=self.layout_size,
-                boundary_temperature=298.0  # 默认室温
-            )
-            
-            print(f"[热仿真] 格式化后的layout_domain: {input_data.get('layout_domain')}")
-            
-            self.status_bar.showMessage("正在进行热仿真计算...")
-            
-            # 计算温度场
-            grid_shape = (256, 256)
-            result = self.thermal_backend.compute_field(
-                input_data=input_data,
-                field_type=FieldType.TEMPERATURE,
-                grid_shape=grid_shape
-            )
-            
-            if result.is_valid():
-                # 显示温度场
-                self._display_thermal_result(result)
-                
-                self.status_bar.showMessage(f"热仿真完成，计算时间: {result.computation_time:.2f}秒")
-            else:
-                QMessageBox.critical(self, "计算失败", f"热仿真计算失败: {result.error_info}")
-                self.status_bar.showMessage("热仿真计算失败")
-                
-        except Exception as e:
-            QMessageBox.critical(self, "错误", f"热仿真过程中发生错误: {str(e)}")
-            self.status_bar.showMessage("热仿真计算失败")
-    
-
-    
-    def _display_thermal_result(self, thermal_result):
-        """显示热仿真结果"""
-        print(f"[_display_thermal_result] 开始显示热仿真结果")
-        try:
-            scene_width = self.layout_size[0] * self.scene_scale
-            scene_height = self.layout_size[1] * self.scene_scale
-            print(f"[_display_thermal_result] 场景尺寸: {scene_width}x{scene_height}")
-            
-            # 创建可视化配置
-            config = VisualizationConfig(
-                scene_width=scene_width,
-                scene_height=scene_height,
-                layout_domain=self.layout_size
-            )
-            config.style.show_colorbar = True
-            config.style.title = f"温度场分布 ({thermal_result.metadata.get('min_temperature', 0):.1f}K - {thermal_result.metadata.get('max_temperature', 0):.1f}K)"
-            
-            # 生成可视化图像
-            pixmap = FieldVisualizer.create_field_visualization(thermal_result, config)
-            
-            # 更新温度场背景
-            self.update_temperature_background_image(thermal_result.field_data)
-            
-        except Exception as e:
-            print(f"Failed to display thermal result: {e}")
-            import traceback
-            traceback.print_exc()
     
     def on_scene_updated(self, scene_data: List[Dict]):
         """当场景更新时，触发后台计算"""
@@ -592,84 +526,74 @@ class MainWindow(QMainWindow):
         grid_shape = calculate_sdf_grid_shape(self.layout_size)
         QTimer.singleShot(0, lambda: self.worker.compute(components, grid_shape))
     
-    def update_sdf_background_image(self, sdf_array: np.ndarray):
-        """更新SDF背景图像"""
+    def cache_field_image(self, field_type: str, data_array: np.ndarray, display_name: str = None) -> bool:
+        """统一的场图像缓存方法（仅缓存，不显示）"""
+        if display_name is None:
+            display_name = field_type
+            
         try:
-            # 获取场景尺寸
+            # 计算场景尺寸
             scene_width = self.layout_size[0] * self.scene_scale
             scene_height = self.layout_size[1] * self.scene_scale
             
-            # 使用新的统一图像集成接口
-            from graphics import GraphicsRenderer
+            # 统一使用create_field_image方法
+            success = self.graphics_manager.create_field_image(field_type, data_array, scene_width, scene_height)
             
-            # 创建SDF图像
-            pixmap = create_sdf_figure(sdf_array, scene_width, scene_height)
+            if success:
+                self.status_bar.showMessage(f"{display_name} 已缓存")
+            else:
+                self.status_bar.showMessage(f"{display_name} 缓存失败")
             
-            # 验证图像尺寸
-            if not QtMatplotlibIntegration.verify_image_dimensions(pixmap, scene_width, scene_height):
-                print(f"Warning: SDF image size mismatch. Expected: {scene_width}x{scene_height}, "
-                      f"Actual: {pixmap.width()}x{pixmap.height()}")
-            
-            # 使用统一接口添加图像到场景
-            self.sdf_background_item = QtMatplotlibIntegration.add_image_to_scene(
-                scene=self.scene,
-                pixmap=pixmap,
-                position=(0, 0),
-                z_value=ImageIntegrationConfig.BACKGROUND_Z_VALUE,
-                replace_existing=self.sdf_background_item
-            )
-            
-            # 根据当前设置显示或隐藏
-            self.sdf_background_item.setVisible(self.sdf_visible)
-            
-            self.status_bar.showMessage("SDF Updated")
+            return success
             
         except Exception as e:
-            QMessageBox.critical(self, "Error", f"Failed to update SDF background: {str(e)}")
-            import traceback
-            traceback.print_exc()
+            QMessageBox.critical(self, "Error", f"Failed to cache {display_name}: {str(e)}")
+            return False
+    
+    def display_field_image(self, field_type: str) -> bool:
+        """统一的场图像显示方法"""
+        try:
+            success = self.graphics_manager.display_image(field_type)
+            if success:
+                self.sdf_visible = True  # 统一的显示状态
+            return success
+        except Exception as e:
+            print(f"[显示图像] 失败: {e}")
+            return False
+    
+    def clear_field_display(self):
+        """清除场图像显示"""
+        try:
+            self.graphics_manager.clear_display()
+            self.sdf_visible = False
+        except Exception as e:
+            print(f"[清除显示] 失败: {e}")
+    
+    def update_sdf_background_image(self, sdf_array: np.ndarray):
+        """SDF计算完成回调 - 缓存并显示"""
+        if self.cache_field_image("sdf", sdf_array, "SDF"):
+            self.display_field_image("sdf")
     
     def update_temperature_background_image(self, temp_array: np.ndarray):
-        """更新温度场背景图像"""
-        try:
-            # 获取场景尺寸
-            scene_width = self.layout_size[0] * self.scene_scale
-            scene_height = self.layout_size[1] * self.scene_scale
+        """温度场计算完成回调 - 缓存并显示"""
+        if self.cache_field_image("thermal", temp_array, "温度场"):
+            self.display_field_image("thermal")
             
-            # 使用新的统一图像集成接口
-            from graphics import GraphicsRenderer
-            
-            # 创建温度场图像，使用泰森多边形可视化
-            pixmap = create_temperature_figure(temp_array, scene_width, scene_height)
-            
-            # 验证图像尺寸
-            if not QtMatplotlibIntegration.verify_image_dimensions(pixmap, scene_width, scene_height):
-                print(f"Warning: Temperature image size mismatch. Expected: {scene_width}x{scene_height}, "
-                      f"Actual: {pixmap.width()}x{pixmap.height()}")
-            
-            # 使用统一接口添加图像到场景
-            self.sdf_background_item = QtMatplotlibIntegration.add_image_to_scene(
-                scene=self.scene,
-                pixmap=pixmap,
-                position=(0, 0),
-                z_value=ImageIntegrationConfig.BACKGROUND_Z_VALUE,
-                replace_existing=self.sdf_background_item
-            )
-            
-            # 自动显示温度场
-            self.sdf_background_item.setVisible(True)
-            self.sdf_visible = True
-            # 🔧 修复checkbox访问错误
-            if hasattr(self.sidebar, 'sdf_show_checkbox'):
-                self.sidebar.sdf_show_checkbox.setChecked(True)
-            
-            # 关闭测点放置模式，切换到选择模式
-            self.set_sensor_placement_mode(False)
-            
-        except Exception as e:
-            QMessageBox.critical(self, "Error", f"Failed to update temperature background: {str(e)}")
-            import traceback
-            traceback.print_exc()
+        # 温度场特有的后处理（暂时注释）
+        # TODO: 考虑是否需要自动退出测点模式
+        # self.set_sensor_placement_mode(False)
+    
+    def toggle_field_display(self, field_type: str):
+        """切换场图像显示状态"""
+        if self.graphics_manager.current_display == field_type:
+            self.clear_field_display()
+            self.status_bar.showMessage(f"{field_type} 显示已关闭")
+        else:
+            if self.graphics_manager.is_cached(field_type):
+                self.display_field_image(field_type)
+                self.status_bar.showMessage(f"{field_type} 显示已开启")
+            else:
+                self.status_bar.showMessage(f"{field_type} 未计算，请先计算")
     
     # === 🆕 选择同步处理方法 ===
     

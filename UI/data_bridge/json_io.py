@@ -11,8 +11,8 @@ from typing import List, Dict, Any, Optional
 class JSONProcessor:
     """轻量化JSON处理器"""
     
-    # 场景缩放系数：1米 = 1000像素
-    SCENE_SCALE = 1000.0
+    # 场景缩放系数：1米 = 4000像素（与主程序保持一致）
+    SCENE_SCALE = 4000.0
     
     @staticmethod
     def load_from_file(file_path: str) -> List[Dict[str, Any]]:
@@ -43,19 +43,19 @@ class JSONProcessor:
         else:
             raise ValueError("不支持的JSON格式")
         
-        # 转换为UI格式
-        return JSONProcessor.json_to_ui_format(json_components)
+        # 转换为物理格式（数据中心格式）
+        return JSONProcessor.json_to_physical_format(json_components)
     
     @staticmethod
-    def save_to_file(ui_components: List[Dict[str, Any]], file_path: str) -> None:
-        """将UI格式组件数据保存为JSON文件
+    def save_to_file(physical_elements: List[Dict[str, Any]], file_path: str) -> None:
+        """将物理格式元件数据保存为JSON文件
         
         Args:
-            ui_components: UI格式的组件列表
+            physical_elements: 物理格式的元件列表
             file_path: 保存路径
         """
         # 转换为JSON格式
-        json_components = JSONProcessor.ui_to_json_format(ui_components)
+        json_components = JSONProcessor.physical_to_json_format(physical_elements)
         
         # 确保目录存在
         dir_path = os.path.dirname(file_path)
@@ -70,100 +70,124 @@ class JSONProcessor:
             raise IOError(f"保存文件失败: {e}")
     
     @staticmethod
-    def json_to_ui_format(json_components: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """将JSON格式转换为UI格式
+    def json_to_physical_format(json_components: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """将JSON格式转换为物理格式（数据中心格式）
         
-        JSON格式 -> UI格式
+        JSON格式 -> 物理格式（保持米单位，用于数据中心存储）
         """
-        ui_components = []
+        physical_components = []
         
         for comp in json_components:
-            ui_comp = {
-                "id": str(comp.get("id", 0)),  # 转换为字符串ID
-                "type": comp["shape"],  # shape -> type
-                "power": comp.get("power", 0)
+            # 处理组件类型字段的不同命名方式
+            comp_type = None
+            if "shape" in comp:
+                comp_type = comp["shape"]
+            elif "type" in comp:
+                comp_type = comp["type"]
+            else:
+                raise ValueError(f"组件缺少类型字段(shape/type): {comp}")
+            
+            # 中心坐标是必需的，不应该有默认值
+            if "center" not in comp:
+                raise ValueError(f"组件缺少center字段: {comp}")
+            
+            center_m = comp["center"]
+            
+            # 物理格式：保持米单位，便于计算和存储
+            physical_comp = {
+                "id": comp.get("id", 0),  # 保持原始ID类型
+                "type": comp_type,  # shape/type -> type
+                "power": comp.get("power", 0),
+                "center": center_m  # 保持米单位
             }
             
-            # 坐标转换：米 -> 像素
-            center_m = comp["center"]
-            ui_comp["coords"] = [
-                center_m[0] * JSONProcessor.SCENE_SCALE,
-                center_m[1] * JSONProcessor.SCENE_SCALE
-            ]
+            # 添加尺寸信息：保持米单位
+            if comp_type == "rect":
+                if "width" not in comp or "height" not in comp:
+                    raise ValueError(f"矩形组件缺少width/height字段: {comp}")
+                physical_comp["width"] = comp["width"]
+                physical_comp["height"] = comp["height"]
+            elif comp_type == "circle":
+                if "radius" not in comp:
+                    raise ValueError(f"圆形组件缺少radius字段: {comp}")
+                physical_comp["radius"] = comp["radius"]
+            elif comp_type == "capsule":
+                if "length" not in comp or "width" not in comp:
+                    raise ValueError(f"胶囊组件缺少length/width字段: {comp}")
+                physical_comp["length"] = comp["length"]
+                physical_comp["width"] = comp["width"]
+            elif comp_type == "radiator":
+                # 散热器特殊处理：保持米单位
+                if "start_point" in comp and "end_point" in comp:
+                    physical_comp["start_point"] = comp["start_point"]
+                    physical_comp["end_point"] = comp["end_point"]
+                else:
+                    # 如果没有端点信息，从长度计算
+                    length_m = comp.get("length", 0.01)
+                    physical_comp["start_point"] = [center_m[0] - length_m/2, center_m[1]]
+                    physical_comp["end_point"] = [center_m[0] + length_m/2, center_m[1]]
+                    physical_comp["length"] = length_m
+                
+                physical_comp["cooling_temperature"] = comp.get("cooling_temperature", 273.0)
             
-            # 尺寸转换：米 -> 像素
-            if comp["shape"] == "rect":
-                ui_comp["size"] = [
-                    comp["width"] * JSONProcessor.SCENE_SCALE,
-                    comp["height"] * JSONProcessor.SCENE_SCALE
-                ]
-            elif comp["shape"] == "circle":
-                radius_pixels = comp["radius"] * JSONProcessor.SCENE_SCALE
-                ui_comp["size"] = [radius_pixels * 2, radius_pixels * 2]
-                ui_comp["radius"] = radius_pixels
-            elif comp["shape"] == "capsule":
-                ui_comp["size"] = [
-                    comp["length"] * JSONProcessor.SCENE_SCALE,
-                    comp["width"] * JSONProcessor.SCENE_SCALE
-                ]
-            
-            ui_components.append(ui_comp)
+            physical_components.append(physical_comp)
         
-        return ui_components
+        return physical_components
     
     @staticmethod
-    def ui_to_json_format(ui_components: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """将UI格式转换为JSON格式
+    def physical_to_json_format(physical_elements: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """将物理格式转换为JSON格式
         
-        UI格式 -> JSON格式
+        物理格式 -> JSON格式（用于文件保存和后端计算）
         """
         json_components = []
         
-        for ui_comp in ui_components:
+        for physical_elem in physical_elements:
             # 处理ID转换：字符串ID -> 整数ID
-            ui_id = ui_comp.get("id", 0)
-            if isinstance(ui_id, str):
+            elem_id = physical_elem.get("id", 0)
+            if isinstance(elem_id, str):
                 # 从字符串ID中提取数字部分，如果是comp_xxx格式
-                if ui_id.startswith("comp_"):
+                if elem_id.startswith("comp_"):
                     try:
                         # 使用hash函数生成一个稳定的整数ID
-                        json_id = hash(ui_id) % 1000000  # 限制在合理范围内
+                        json_id = hash(elem_id) % 1000000  # 限制在合理范围内
                         if json_id < 0:
                             json_id = -json_id  # 确保为正数
                     except:
                         json_id = 0
                 else:
                     try:
-                        json_id = int(ui_id)
+                        json_id = int(elem_id)
                     except:
                         json_id = 0
             else:
-                json_id = int(ui_id)
+                json_id = int(elem_id)
                 
             json_comp = {
                 "id": json_id,
-                "shape": ui_comp["type"],  # type -> shape
-                "power": ui_comp.get("power", 0)
+                "shape": physical_elem["type"],  # type -> shape (FEniCS接口要求)
+                "power": physical_elem.get("power", 0)
             }
             
-            # 坐标转换：像素 -> 米
-            coords_pixels = ui_comp["coords"]
-            json_comp["center"] = [
-                coords_pixels[0] / JSONProcessor.SCENE_SCALE,
-                coords_pixels[1] / JSONProcessor.SCENE_SCALE
-            ]
+            # 坐标转换：物理格式已经是米单位，直接使用
+            center_meters = physical_elem["center"]
+            json_comp["center"] = center_meters
             
-            # 尺寸转换：像素 -> 米
-            size_pixels = ui_comp.get("size", [0, 0])
-            if ui_comp["type"] == "rect":
-                json_comp["width"] = size_pixels[0] / JSONProcessor.SCENE_SCALE
-                json_comp["height"] = size_pixels[1] / JSONProcessor.SCENE_SCALE
-            elif ui_comp["type"] == "circle":
-                radius_pixels = ui_comp.get("radius", size_pixels[0] / 2)
-                json_comp["radius"] = radius_pixels / JSONProcessor.SCENE_SCALE
-            elif ui_comp["type"] == "capsule":
-                json_comp["length"] = size_pixels[0] / JSONProcessor.SCENE_SCALE
-                json_comp["width"] = size_pixels[1] / JSONProcessor.SCENE_SCALE
+            # 尺寸转换：物理格式已经是米单位，直接使用
+            if physical_elem["type"] == "rect":
+                json_comp["width"] = physical_elem.get("width", 0.01)
+                json_comp["height"] = physical_elem.get("height", 0.01)
+            elif physical_elem["type"] == "circle":
+                json_comp["radius"] = physical_elem.get("radius", 0.005)
+            elif physical_elem["type"] == "capsule":
+                json_comp["length"] = physical_elem.get("length", 0.02)
+                json_comp["width"] = physical_elem.get("width", 0.01)
+            elif physical_elem["type"] == "radiator":
+                # 散热器特殊处理：边界条件，功率设为0
+                json_comp["start_point"] = physical_elem.get("start_point", [0, 0])
+                json_comp["end_point"] = physical_elem.get("end_point", [0, 0])
+                json_comp["cooling_temperature"] = physical_elem.get("cooling_temperature", 273.0)
+                json_comp["power"] = 0  # 散热器是边界条件，不是热源
             
             json_components.append(json_comp)
         
@@ -172,10 +196,10 @@ class JSONProcessor:
 
 # 简化的函数接口
 def load_components_from_json(file_path: str) -> List[Dict[str, Any]]:
-    """加载JSON文件并返回UI格式组件"""
+    """加载JSON文件并返回物理格式组件（用于数据中心存储）"""
     return JSONProcessor.load_from_file(file_path)
 
 
-def save_components_to_json(ui_components: List[Dict[str, Any]], file_path: str) -> None:
-    """保存UI格式组件为JSON文件"""
-    JSONProcessor.save_to_file(ui_components, file_path)
+def save_components_to_json(physical_elements: List[Dict[str, Any]], file_path: str) -> None:
+    """保存物理格式元件为JSON文件"""
+    JSONProcessor.save_to_file(physical_elements, file_path)

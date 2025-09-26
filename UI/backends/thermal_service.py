@@ -16,8 +16,10 @@ class ThermalService(ComputationService):
         self.default_layout_domain = (0.2, 0.2)
         self.default_mesh_size = (256, 256)
         self.default_boundary_temp = 298.0  # K
-        # 热仿真求解器暂时不可用
-        self.solver_available = False
+        
+        # 设置FEniCS路径
+        self._setup_fenics_path()
+        self.solver_available = True  # 在同一项目中，直接可用
     
     def compute(self, json_components: List[Dict[str, Any]], 
                 grid_shape: Tuple[int, int], 
@@ -54,17 +56,10 @@ class ThermalService(ComputationService):
             
             print(f"[ThermalService] 开始热仿真计算: 组件数={len(json_components)}, 网格={grid_shape}")
             
-            # 当前热仿真求解器不可用时，生成模拟温度场
-            if not self.solver_available:
-                print("[ThermalService] 热仿真求解器不可用，生成模拟温度场")
-                temperature_field = self._generate_mock_temperature_field(
-                    json_components, grid_shape, layout_domain, boundary_temperature
-                )
-            else:
-                # TODO: 实际的热仿真计算
-                temperature_field = self._compute_actual_thermal_simulation(
-                    json_components, grid_shape, layout_domain, boundary_temperature, thermal_conductivity
-                )
+            # 直接使用FEniCS求解器
+            temperature_field = self._call_fenics_solver(
+                json_components, grid_shape, layout_domain, boundary_temperature
+            )
             
             computation_time = time.time() - start_time
             
@@ -94,53 +89,9 @@ class ThermalService(ComputationService):
                 "error": f"热仿真计算失败: {str(e)}"
             }
     
-    def _generate_mock_temperature_field(self, json_components: List[Dict[str, Any]], 
-                                       grid_shape: Tuple[int, int],
-                                       layout_domain: Tuple[float, float],
-                                       boundary_temp: float) -> np.ndarray:
-        """生成模拟的温度场数据"""
-        height, width = grid_shape
-        temperature_field = np.full((height, width), boundary_temp)
-        
-        # 根据组件功率分布生成热点
-        for comp in json_components:
-            if comp.get('power', 0) > 0:
-                center = comp.get('center', [0, 0])
-                power = comp.get('power', 0)
-                
-                # 转换坐标到网格位置
-                grid_x = int((center[0] / layout_domain[0]) * width)
-                grid_y = int((center[1] / layout_domain[1]) * height)
-                
-                # 确保坐标在有效范围内
-                grid_x = max(0, min(width - 1, grid_x))
-                grid_y = max(0, min(height - 1, grid_y))
-                
-                # 计算温度增量（简化模型）
-                temp_increase = power / 1000.0  # 简单的功率到温度转换
-                
-                # 在组件周围创建热点（高斯分布）
-                sigma = min(width, height) * 0.05  # 热扩散范围
-                for y in range(max(0, grid_y - int(3*sigma)), min(height, grid_y + int(3*sigma))):
-                    for x in range(max(0, grid_x - int(3*sigma)), min(width, grid_x + int(3*sigma))):
-                        distance_sq = (x - grid_x)**2 + (y - grid_y)**2
-                        heat_contribution = temp_increase * np.exp(-distance_sq / (2 * sigma**2))
-                        temperature_field[y, x] += heat_contribution
-        
-        return temperature_field
+
     
-    def _compute_actual_thermal_simulation(self, json_components: List[Dict[str, Any]],
-                                         grid_shape: Tuple[int, int],
-                                         layout_domain: Tuple[float, float],
-                                         boundary_temp: float,
-                                         thermal_conductivity: float) -> np.ndarray:
-        """实际的热仿真计算（需要FEniCS求解器）"""
-        # TODO: 集成实际的热仿真求解器
-        # 这里需要调用FEniCS或其他FEM求解器
-        print("[ThermalService] 实际热仿真求解器尚未实现")
-        return self._generate_mock_temperature_field(
-            json_components, grid_shape, layout_domain, boundary_temp
-        )
+
     
     def validate_input(self, json_components: List[Dict[str, Any]], 
                       grid_shape: Tuple[int, int]) -> Tuple[bool, str]:
@@ -176,3 +127,80 @@ class ThermalService(ComputationService):
                     return False, f"胶囊组件 {i} 缺少length或width字段"
         
         return True, "热仿真输入验证通过"
+    
+    def _setup_fenics_path(self):
+        """设置FEniCS模块路径"""
+        import sys
+        import os
+        current_dir = os.path.dirname(os.path.abspath(__file__))
+        project_root = os.path.dirname(os.path.dirname(current_dir))
+        fenics_dir = os.path.join(project_root, "pythonForFenics")
+        if os.path.exists(fenics_dir) and fenics_dir not in sys.path:
+            sys.path.insert(0, fenics_dir)
+    
+    def _call_fenics_solver(self, json_components: List[Dict], grid_shape: Tuple,
+                           layout_domain: Tuple, boundary_temp: float) -> np.ndarray:
+        """直接调用FEniCS求解器 - 简化版本"""
+        
+        # 导入FEniCS求解器
+        import sys
+        import os
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'pythonForFenics'))
+        
+        from test_fenicsx_solver import TemperatureFieldSolver
+        from scipy.interpolate import griddata
+        
+        print(f"[ThermalService] FEniCS求解：{len(json_components)}个组件, 网格{grid_shape}")
+        
+        # 1. 分离热源和散热器
+        heat_sources = []
+        boundary_conditions = []
+        
+        for comp in json_components:
+            if comp.get('shape') == 'radiator':
+                # 散热器转为边界条件，包含温度值
+                start = comp.get('start_point', [0, 0])
+                end = comp.get('end_point', [0, 0])
+                cooling_temp = comp.get('cooling_temperature', 273.0)
+                boundary_conditions.append((tuple(start), tuple(end), cooling_temp))
+            elif comp.get('power', 0) > 0:
+                # 热源组件
+                heat_sources.append(comp)
+        
+        # 2. 创建求解器并求解（参考data_generator.py的成功模式）
+        print(f"[ThermalService] 创建求解器: layout_domain={layout_domain}, grid_shape={grid_shape}")
+        temp_solver = TemperatureFieldSolver(layout_domain, grid_shape)
+        if boundary_conditions:
+            temp_solver.set_boundary_conditions(boundary_conditions)
+            print(f"[ThermalService] 设置边界条件: {len(boundary_conditions)}个")
+        else:
+            print("[ThermalService] 使用默认边界条件")
+        
+        print(f"[ThermalService] 生成热源矩阵: {len(heat_sources)}个热源")
+        source_matrix = temp_solver.generate_source_matrix(heat_sources)
+        print(f"[ThermalService] 热源矩阵形状: {source_matrix.shape}")
+        
+        print(f"[ThermalService] 开始求解，边界温度: {boundary_temp}K")
+        try:
+            u_sol, V = temp_solver.solve(u0=boundary_temp)
+            print(f"[ThermalService] 求解成功")
+        except Exception as solve_error:
+            print(f"[ThermalService] 求解失败: {solve_error}")
+            raise
+        
+        # 3. 获取结果并插值
+        dof_coords = V.tabulate_dof_coordinates()
+        x, y = dof_coords[:, 0], dof_coords[:, 1]
+        values = u_sol.x.array
+        
+        # 4. 插值到规则网格
+        height, width = grid_shape
+        x_grid = np.linspace(0, layout_domain[0], width)
+        y_grid = np.linspace(0, layout_domain[1], height)
+        X, Y = np.meshgrid(x_grid, y_grid, indexing='xy')
+        
+        temp_field = griddata((x, y), values, (X, Y), method='cubic')
+        temp_field[np.isnan(temp_field)] = boundary_temp
+        
+        print(f"[ThermalService] 求解完成: {temp_field.min():.1f}-{temp_field.max():.1f}K")
+        return temp_field

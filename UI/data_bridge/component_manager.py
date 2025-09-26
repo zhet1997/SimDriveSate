@@ -119,22 +119,22 @@ class ComponentManager(QObject):
     def load_components(self, components_data: List[Dict[str, Any]]):
         """批量加载组件（用于JSON导入等）"""
         self.clear_all_components()
-        for comp_data in components_data:
-            self.add_component(comp_data)
+        for physical_element in components_data:
+            self.add_component(physical_element)
     
     # === JSON格式转换 ===
     
     def to_json_format(self) -> List[Dict[str, Any]]:
         """转换为JSON格式（用于保存和后端处理）"""
         from .json_io import JSONProcessor
-        ui_components = list(self._components.values())
-        return JSONProcessor.ui_to_json_format(ui_components)
+        physical_elements = list(self._components.values())  # 实际存储的是物理格式数据
+        return JSONProcessor.physical_to_json_format(physical_elements)  # 已修正方法名
     
-    def from_json_format(self, json_components: List[Dict[str, Any]]):
-        """从JSON格式加载组件数据"""
+    def from_json_format(self, json_elements: List[Dict[str, Any]]):
+        """从JSON格式加载元件数据"""
         from .json_io import JSONProcessor
-        ui_components = JSONProcessor.json_to_ui_format(json_components)
-        self.load_components(ui_components)
+        physical_elements = JSONProcessor.json_to_physical_format(json_elements)
+        self.load_components(physical_elements)
     
     def get_statistics(self) -> Dict[str, Any]:
         """获取数据统计信息"""

@@ -99,7 +99,8 @@ class SDFService(ComputationService):
         """计算点到组件的有向距离"""
         x, y = point
         center = component.get('center', [0, 0])
-        shape = component.get('shape', 'unknown')
+        # Physical格式严格使用type字段
+        shape = component.get('type', 'unknown')
         
         # 散热器和传感器不参与SDF计算
         if shape in ['radiator', 'sensor']:

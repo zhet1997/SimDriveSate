@@ -9,7 +9,7 @@ Description: 修复索引越界错误，支持x和y方向不同网格尺寸
 Copyright (c) 2025 by wangqineng, All Rights Reserved.
 '''
 
-from dolfinx import mesh, fem, plot, io
+from dolfinx import mesh, fem
 from petsc4py.PETSc import ScalarType
 import ufl
 from dolfinx.fem.petsc import LinearProblem
@@ -19,6 +19,7 @@ import logging
 logging.getLogger().setLevel(logging.ERROR)
 
 TOL = 1e-14
+
 
 class SourceF:
     """通过预生成矩阵定义热源 (修复索引计算错误)"""
@@ -69,9 +70,16 @@ class SourceF:
 
 class LineBoundary:
     """线段边界条件处理"""
-    def __init__(self, line):
-        self.line = line
-        (self.lx, self.ly), (self.rx, self.ry) = line
+    def __init__(self, boundary_data):
+        # 支持2元组(start, end)或3元组(start, end, temperature)
+        if len(boundary_data) == 2:
+            (self.lx, self.ly), (self.rx, self.ry) = boundary_data
+            self.temperature = None
+        elif len(boundary_data) == 3:
+            (self.lx, self.ly), (self.rx, self.ry), self.temperature = boundary_data
+        else:
+            raise ValueError(f"边界条件数据格式错误: 期望2或3元组, 得到{len(boundary_data)}元组")
+            
         self.dx = self.rx - self.lx
         self.dy = self.ry - self.ly
         self.len_sq = self.dx**2 + self.dy**2 if (self.dx != 0 or self.dy != 0) else 1e-8
@@ -131,11 +139,22 @@ def run_solver(
     mesh_dom = get_mesh(domain, comm, n_cells)
 
     # 处理边界条件
-    bc_funcs = []
+    boundary_data = []  # 存储(boundary_func, boundary_temp)对
     if len(bcs) > 0 and bcs[0] is not None:
-        bc_funcs = [LineBoundary(line).get_boundary() for line in bcs]
+        for bc in bcs:
+            line_boundary = LineBoundary(bc)
+            boundary_func = line_boundary.get_boundary()
+            boundary_temp = line_boundary.temperature if line_boundary.temperature is not None else u0
+            boundary_data.append((boundary_func, boundary_temp))
     else:
-        bc_funcs = [lambda x, on_boundary: on_boundary]
+        # 默认边界条件：所有外边界使用默认温度
+        default_boundary = lambda x: np.logical_or.reduce([
+            np.isclose(x[0], 0.0, atol=TOL),         # 左边界
+            np.isclose(x[0], length_x, atol=TOL),    # 右边界
+            np.isclose(x[1], 0.0, atol=TOL),         # 下边界
+            np.isclose(x[1], length_y, atol=TOL)     # 上边界
+        ])
+        boundary_data.append((default_boundary, u0))
 
     # 处理热源 - 增加维度检查
     if F is None:
@@ -166,14 +185,14 @@ def run_solver(
         raise
 
     # 求解
-    u = solver(f_expr, u0, bc_funcs, mesh_dom, V)
+    u = solver(f_expr, boundary_data, mesh_dom, V)
     return u, V
 
 
-def solver(f, u_D, bc_funs, mesh_dom, V):
+def solver(f, boundary_data, mesh_dom, V):
     """求解器核心"""
     bc_objects = []
-    for bc_func in bc_funs:
+    for bc_func, bc_temp in boundary_data:
         facets = mesh.locate_entities_boundary(
             mesh_dom,
             mesh_dom.topology.dim - 1,
@@ -184,7 +203,7 @@ def solver(f, u_D, bc_funs, mesh_dom, V):
             continue
 
         dofs = fem.locate_dofs_topological(V, mesh_dom.topology.dim - 1, facets)
-        bc_object = fem.dirichletbc(ScalarType(u_D), dofs, V)
+        bc_object = fem.dirichletbc(ScalarType(bc_temp), dofs, V)
         bc_objects.append(bc_object)
 
     if not bc_objects:

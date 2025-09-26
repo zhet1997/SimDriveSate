@@ -1,14 +1,12 @@
-# 2D Satellite Layout Project .gitignore
+# 2D Satellite Layout Project - Git Ignore File
 
-heat_dataset/
-results/
-# Python
+# ===== Python 相关 =====
+# 字节码文件
 __pycache__/
 *.py[cod]
 *$py.class
-*.so
-*.pyc
-*.backup
+
+# 分发/打包
 .Python
 build/
 develop-eggs/
@@ -22,22 +20,16 @@ parts/
 sdist/
 var/
 wheels/
-share/python-wheels/
 *.egg-info/
 .installed.cfg
 *.egg
-*.pyc
 MANIFEST
 
 # PyInstaller
 *.manifest
 *.spec
 
-# Installer logs
-pip-log.txt
-pip-delete-this-directory.txt
-
-# Unit test / coverage reports
+# 单元测试
 htmlcov/
 .tox/
 .nox/
@@ -47,10 +39,8 @@ htmlcov/
 nosetests.xml
 coverage.xml
 *.cover
-*.py,cover
 .hypothesis/
 .pytest_cache/
-cover/
 
 # Jupyter Notebook
 .ipynb_checkpoints
@@ -62,193 +52,202 @@ ipython_config.py
 # pyenv
 .python-version
 
-# pipenv
+# Pipenv
 Pipfile.lock
 
-# poetry
-poetry.lock
-
-# pdm
-.pdm.toml
-
-# PEP 582
-__pypackages__/
-
-# Celery
-celerybeat-schedule
-celerybeat.pid
-
-# SageMath parsed files
-*.sage.py
-
-# Environments
-.env
-.venv
-env/
+# 虚拟环境
 venv/
+env/
 ENV/
 env.bak/
 venv.bak/
 
-# Spyder project settings
-.spyderproject
-.spyproject
+# ===== 机器学习模型和结果 =====
+# POD模型文件
+*.pkl
+*.pickle
+*.joblib
+*.h5
+*.hdf5
+*.pt
+*.pth
+*.ckpt
 
-# Rope project settings
-.ropeproject
+# 训练结果目录
+results/
+runs/
+logs/
+checkpoints/
+models/
+saved_models/
 
-# mkdocs documentation
-/site
+# TensorBoard日志
+tensorboard_logs/
+tb_logs/
 
-# mypy
-.mypy_cache/
-.dmypy.json
-dmypy.json
+# ===== 图像和可视化文件 =====
+# 图片文件
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.bmp
+*.tiff
+*.svg
+*.ico
 
-# Pyre type checker
-.pyre/
+# 视频文件
+*.mp4
+*.avi
+*.mov
+*.wmv
+*.flv
 
-# pytype static type analyzer
-.pytype/
+# 图表和绘图
+*.pdf
+*.eps
+*.ps
 
-# Cython debug symbols
-cython_debug/
+# ===== 数据文件 =====
+# 大型数据文件
+*.csv
+*.tsv
+*.xlsx
+*.xls
+*.h5
+*.hdf5
+*.nc
+*.mat
 
-# IDEs
-.vscode/
-.idea/
+# 数据集目录（保留结构，忽略内容）
+heat_dataset/*/temperature.png
+heat_dataset/*/layout.png
+heat_dataset/*/heat_source.png
+heat_dataset/*/sdf.png
+heat_dataset/*/temperature.npy
+heat_dataset/*/sdf.npy
+
+# ===== 临时文件和缓存 =====
+# 系统临时文件
+*.tmp
+*.temp
 *.swp
 *.swo
 *~
+.DS_Store
+Thumbs.db
+
+# 调试文件
+debug_*.json
+debug_*.txt
+debug_*.log
+debug_*.png
+debug_*.csv
+
+# 日志文件
+*.log
+*.out
+*.err
+
+# ===== IDE和编辑器 =====
+# VSCode
+.vscode/
+*.code-workspace
+
+# PyCharm
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# Vim
+*.swp
+*.swo
+
+# Emacs
+*~
+\#*\#
+/.emacs.desktop
+/.emacs.desktop.lock
+*.elc
+auto-save-list
+tramp
+.\#*
+
+# ===== 项目特定 =====
+# FEniCS相关
+*.pvd
+*.vtu
+*.xdmf
+*.h5
+
+# Qt相关（如果使用PyQt）
+*.ui~
+*.qrc~
+
+# 配置文件备份
+*.bak
+*.backup
+config_*.yaml
+config_*.json
+
+# 输出目录
+output/
+exports/
+screenshots/
+
+# 临时JSON文件
+temp_*.json
+tmp_*.json
+
+# 性能分析文件
+*.prof
+*.profile
+
+# ===== 系统文件 =====
+# Windows
+*.exe
+*.msi
+*.dll
+*.pdb
 
 # macOS
 .DS_Store
 .AppleDouble
 .LSOverride
-Icon
-._*
-.DocumentRevisions-V100
-.fseventsd
-.Spotlight-V100
-.TemporaryItems
-.Trashes
-.VolumeIcon.icns
-.com.apple.timemachine.donotpresent
-.AppleDB
-.AppleDesktop
-Network Trash Folder
-Temporary Items
-.apdisk
-
-# Windows
-Thumbs.db
-Thumbs.db:encryptable
-ehthumbs.db
-ehthumbs_vista.db
-*.tmp
-*.temp
-Desktop.ini
-$RECYCLE.BIN/
-*.cab
-*.msi
-*.msix
-*.msm
-*.msp
-*.lnk
 
 # Linux
-*~
-.fuse_hidden*
-.directory
-.Trash-*
-.nfs*
+*.so
+*.a
+*.la
+*.lo
+.libs/
 
-# Project Specific
-# Temporary test files
-test_*.py
-*_test.py
-temp_*.py
-debug_*.py
-
-# Data files (unless specifically needed)
-*.csv
-*.xlsx
-*.xls
-data/temp/
-data/cache/
-
-# Log files
-*.log
-logs/
-
-# Configuration files with sensitive data
-config_local.py
-secrets.py
-.env.local
-
-# Output files
-output/
-results/
-exports/
-
-# Backup files
-*.bak
-*.backup
-*_backup.*
-
-# Matplotlib cache
-.matplotlib/
-
-# Qt Creator files
-*.pro.user
-*.pro.user.*
-*.qbs.user
-*.qbs.user.*
-*.moc
-*.o
-*.obj
-*.orig
-*.rej
-*.so.*
-*_qmlcache.qrc
-
-# PyQt specific
-*.ui.py
-*.qrc.py
-
-# Documentation build
+# ===== 文档生成 =====
+# Sphinx文档
 docs/_build/
-docs/_static/
-docs/_templates/
+docs/build/
+site/
 
-# Package builds
+# ===== 其他 =====
+# 压缩文件
+*.zip
 *.tar.gz
-*.whl
+*.tar.bz2
+*.rar
+*.7z
 
-# Conda environments
-.conda/
-conda-meta/
+# 环境变量文件
+.env
+.env.local
+.env.*.local
 
-# Local development settings
-.local/
-local_settings.py
+# 锁文件
+*.lock
 
-# Simulation results
-simulation_results/
-*.sim
-*.result
-
-# Large data files
-*.h5
-*.hdf5
-*.nc
-*.netcdf
-
-# Temporary matplotlib figures
-figure_*.png
-plot_*.png
-temp_figure.*
-
-# System files
-.directory
-.DS_Store?
+# 备注：保留重要的示例文件和配置模板
+# 如果需要保留某些特定文件，可以使用 !filename 来取消忽略

@@ -180,9 +180,8 @@ class ThermalSimulationBackend(ThermalBackend):
     pass
 
 
-class PODTemperatureBackend(PredictionBackend):
-    """POD温度预测后端的别名，保持向后兼容"""
-    pass
+# 导入专门的POD温度预测后端
+from .pod_temperature_backend import PODTemperatureBackend
 
 
 # 为了兼容现有的core.interfaces.ComputationBackend接口
@@ -204,9 +203,9 @@ class SDFBackendCompatible(SDFBackend, ComputationBackend):
         # 转换旧的scene_data格式到新的json_components格式
         json_components = []
         for comp in scene_data:
-            # 处理不同的字段名（center vs coords, shape vs type）
-            center = comp.get('center', comp.get('coords', [0, 0]))
-            shape = comp.get('shape', comp.get('type', 'rect'))
+            # 从Physical格式获取数据（严格要求type字段）
+            center = comp.get('center', [0, 0])
+            shape = comp.get('type', 'rect')  # Physical格式使用type字段
             
             json_comp = {
                 'center': center,

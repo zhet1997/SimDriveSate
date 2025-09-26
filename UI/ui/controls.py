@@ -3,15 +3,16 @@
 """
 
 from typing import TYPE_CHECKING, Dict, Optional
+import numpy as np
 from PyQt6.QtWidgets import (QDockWidget, QWidget, QVBoxLayout, QHBoxLayout, QLabel, 
                              QPushButton, QButtonGroup, QFrame, QCheckBox, QScrollArea,
                              QDoubleSpinBox, QTabWidget, QTableWidget, QTableWidgetItem,
                              QHeaderView, QFormLayout, QGridLayout, QTextEdit, QSplitter)
 from PyQt6.QtCore import Qt, pyqtSignal
-from ui.common import StyleSheets, Icons, ComponentNames, format_position_text, format_size_text, format_temperature_text
+from ui.common import StyleSheets, Icons, ComponentNames
 
 if TYPE_CHECKING:
-    from core.main_window import MainWindow
+    from main_window import MainWindow
 
 
 class UnifiedControlPanel:
@@ -155,23 +156,45 @@ class UnifiedControlPanel:
         table.horizontalHeader().setStretchLastSection(True)
         table.setStyleSheet(StyleSheets.PROPERTY_TABLE)
         
-        # 添加基本属性
+        # 先填充数据，再连接信号，避免初始化时触发修改事件
         comp_type = data.get('type', 'unknown')
         center = data.get('center', [0, 0])
-        power = data.get('power', 0)
         
-        self._add_property_row(table, "类型", comp_type)
-        self._add_property_row(table, "位置", f"({center[0]:.3f}, {center[1]:.3f})m")
-        self._add_property_row(table, "功率", f"{power:.1f}W")
+        self._add_property_row(table, "类型", comp_type, editable=False)
+        self._add_property_row(table, "位置", f"({center[0]:.3f}, {center[1]:.3f})m", editable=False)
+        
+        # 根据组件类型添加特有属性
+        if comp_type == 'radiator':
+            # 散热器特有属性
+            cooling_temp = data.get('cooling_temperature', 273.0)
+            length = data.get('length', 0)
+            self._add_property_row(table, "散热温度", f"{cooling_temp:.1f}K", editable=True)
+            self._add_property_row(table, "长度", f"{length:.3f}m", editable=False)
+        else:
+            # 其他组件显示功率
+            power = data.get('power', 0)
+            self._add_property_row(table, "功率", f"{power:.1f}Wm⁻²", editable=True)
+        
+        # 数据填充完毕后再连接信号，避免初始化时触发修改事件
+        table.cellChanged.connect(lambda row, col: self._on_property_changed(table, data.get('id'), row, col))
         
         return table
     
-    def _add_property_row(self, table: QTableWidget, name: str, value: str):
+    def _add_property_row(self, table: QTableWidget, name: str, value: str, editable: bool = True):
         """添加属性行"""
         row = table.rowCount()
         table.insertRow(row)
-        table.setItem(row, 0, QTableWidgetItem(str(name)))
-        table.setItem(row, 1, QTableWidgetItem(str(value)))
+        
+        # 属性名称（不可编辑）
+        name_item = QTableWidgetItem(str(name))
+        name_item.setFlags(name_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+        table.setItem(row, 0, name_item)
+        
+        # 属性值（根据editable参数决定是否可编辑）
+        value_item = QTableWidgetItem(str(value))
+        if not editable:
+            value_item.setFlags(value_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+        table.setItem(row, 1, value_item)
     
     def _add_separator(self, layout: QVBoxLayout):
         """添加分隔符"""
@@ -194,8 +217,9 @@ class UnifiedControlPanel:
         """添加绘制模式区域"""
         self._add_section_title(layout, "绘制模式 Drawing Mode")
         
-        # 按钮组
+        # 按钮组（允许不选择任何按钮）
         self.drawing_button_group = QButtonGroup()
+        self.drawing_button_group.setExclusive(False)  # 允许所有按钮都不选中
         
         # 创建网格布局容纳绘制按钮
         grid_widget = QWidget()
@@ -204,10 +228,10 @@ class UnifiedControlPanel:
         
         # 绘制模式按钮
         buttons_info = [
-            ("矩形", "rect", StyleSheets.RECT_BUTTON, 0, 0),
-            ("圆形", "circle", StyleSheets.CIRCLE_BUTTON, 0, 1),
-            ("胶囊", "capsule", StyleSheets.CAPSULE_BUTTON, 1, 0),
-            ("散热器", "radiator", StyleSheets.RADIATOR_BUTTON, 1, 1)
+            ("🔲 矩形", "rect", StyleSheets.RECT_BUTTON, 0, 0),
+            ("⭕ 圆形", "circle", StyleSheets.CIRCLE_BUTTON, 0, 1),
+            ("💊 胶囊", "capsule", StyleSheets.CAPSULE_BUTTON, 1, 0),
+            ("📐 散热器", "radiator", StyleSheets.RADIATOR_BUTTON, 1, 1)
         ]
         
         for text, mode, style, row, col in buttons_info:
@@ -215,7 +239,7 @@ class UnifiedControlPanel:
             button.setCheckable(True)
             button.setStyleSheet(style)
             button.setMinimumHeight(40)
-            button.clicked.connect(lambda checked, m=mode: self._set_drawing_mode(m))
+            button.clicked.connect(lambda checked, m=mode: self._handle_drawing_button_click(m))
             
             self.drawing_button_group.addButton(button)
             grid_layout.addWidget(button, row, col)
@@ -232,7 +256,10 @@ class UnifiedControlPanel:
         # 创建组件标签页
         self.components_tabs = QTabWidget()
         self.components_tabs.setStyleSheet(StyleSheets.TAB_WIDGET)
-        self.components_tabs.setTabPosition(QTabWidget.TabPosition.South)
+        self.components_tabs.setTabPosition(QTabWidget.TabPosition.North)
+        
+        # 连接标签页切换信号到选择事件
+        self.components_tabs.currentChanged.connect(self._on_tab_changed)
         
         # 添加滚动区域
         scroll_area = QScrollArea()
@@ -327,6 +354,50 @@ class UnifiedControlPanel:
             self.main_window.scene.set_draw_mode(mode)
         print(f"[控制面板] 设置绘制模式: {mode}")
     
+    # === 新增公共API方法 ===
+    
+    def _handle_drawing_button_click(self, mode: str):
+        """处理绘制按钮点击 - 统一的互斥和切换逻辑"""
+        clicked_button = getattr(self, f'_{mode}_button', None)
+        if not clicked_button:
+            return
+            
+        # 如果按钮被选中，先取消所有其他按钮
+        if clicked_button.isChecked():
+            # 取消其他按钮
+            mode_buttons = ['rect', 'circle', 'capsule', 'radiator']
+            for other_mode in mode_buttons:
+                if other_mode != mode:
+                    other_button = getattr(self, f'_{other_mode}_button', None)
+                    if other_button and other_button.isChecked():
+                        other_button.setChecked(False)
+        
+        # 转发给主窗口处理
+        self.main_window.toggle_draw_mode(mode)
+
+    def set_drawing_mode_buttons_state(self, active_mode: Optional[str]):
+        """统一设置绘制模式按钮状态"""
+        mode_buttons = {
+            'rect': getattr(self, '_rect_button', None),
+            'circle': getattr(self, '_circle_button', None),
+            'capsule': getattr(self, '_capsule_button', None),
+            'radiator': getattr(self, '_radiator_button', None)
+        }
+        
+        for mode, button in mode_buttons.items():
+            if button:
+                button.setChecked(mode == active_mode)
+    
+    def set_sensor_mode_state(self, sensor_active: bool):
+        """设置传感器模式状态"""
+        if hasattr(self, 'sensor_button'):
+            self.sensor_button.setChecked(sensor_active)
+    
+    def set_sdf_controls_visibility(self, visible: bool):
+        """设置SDF控制组件可见性"""
+        # 注意：SDF控制现在在右侧面板，这里预留接口
+        pass
+    
     def _toggle_sensor_mode(self, checked: bool):
         """切换测点模式"""
         if hasattr(self.main_window, 'scene'):
@@ -344,24 +415,147 @@ class UnifiedControlPanel:
         """处理图像计算请求"""
         print(f"[控制面板] 计算图像: {image_type}")
         
-        # 获取图像管理器
+        if image_type == "sdf":
+            success = self._compute_sdf_field()
+        elif image_type == "temperature":
+            success = self._compute_temperature_field()
+        elif image_type == "pod_temperature":
+            success = self._compute_pod_temperature_field()
+        elif image_type == "pod_reconstruction":
+            success = self._compute_pod_reconstruction_field()
+        else:
+            print(f"[控制面板] 暂不支持类型: {image_type}")
+            success = False
+        
+        print(f"[控制面板] 图像计算{'成功' if success else '失败'}: {image_type}")
+    
+    def _compute_sdf_field(self) -> bool:
+        """计算SDF场数据并显示"""
+        from backends import SDFBackend
         from graphics import get_graphics_manager
+        from ui.common import calculate_sdf_grid_shape
+        
+        # 从数据中心获取物理格式组件数据
+        physical_components = self.main_window.data_sync.get_all_components()
+        layout_size = self.main_window.layout_size
+        grid_shape = calculate_sdf_grid_shape(layout_size)
+        
+        print(f"[控制面板] SDF计算: {len(physical_components)}个组件, 网格{grid_shape}")
+        
+        # 计算SDF数值数组
+        sdf_backend = SDFBackend()
+        sdf_array = sdf_backend.compute(physical_components, grid_shape, layout_size)
+        
+        # 创建图像
         graphics_manager = get_graphics_manager()
+        scene_width = layout_size[0] * self.main_window.scene_scale
+        scene_height = layout_size[1] * self.main_window.scene_scale
+        
+        return graphics_manager.create_field_image("sdf", sdf_array, scene_width, scene_height)
+    
+    def _compute_temperature_field(self) -> bool:
+        """计算温度场数据并显示"""
+        from backends import ThermalBackend
+        import json
+        import tempfile
+        import os
         
         # 获取组件数据
-        if hasattr(self.main_window, 'data_sync'):
-            component_data = self.main_window.data_sync.get_components_for_calculation()
-        else:
-            # 后备方案：从场景获取组件数据
-            component_data = []
-            if hasattr(self.main_window, 'scene'):
-                for item in self.main_window.scene.items():
-                    if hasattr(item, 'get_state'):
-                        component_data.append(item.get_state())
+        json_components = self.main_window.data_sync.get_components_for_json_export()
+        if not json_components:
+            print("[控制面板] 温度场计算失败：没有组件数据")
+            return False
         
-        # 执行计算
-        success = graphics_manager.create_field_image(image_type, component_data, 800, 600)
-        print(f"[控制面板] 图像计算{'成功' if success else '失败'}: {image_type}")
+        print(f"[控制面板] 温度场计算: {len(json_components)}个组件")
+        
+        # 🔧 临时调试：输出JSON数据到文件
+        temp_file = os.path.join(tempfile.gettempdir(), "debug_thermal_input.json")
+        try:
+            with open(temp_file, 'w', encoding='utf-8') as f:
+                json.dump(json_components, f, indent=2, ensure_ascii=False)
+            print(f"[调试] JSON数据已保存到: {temp_file}")
+            
+            # 详细输出组件信息
+            print("[调试] 组件详细信息:")
+            for i, comp in enumerate(json_components):
+                print(f"  组件{i}: {comp}")
+                missing_fields = []
+                if 'type' not in comp:
+                    missing_fields.append('type')
+                if 'shape' not in comp:
+                    missing_fields.append('shape')
+                if 'center' not in comp:
+                    missing_fields.append('center')
+                if missing_fields:
+                    print(f"    缺少字段: {missing_fields}")
+        except Exception as e:
+            print(f"[调试] 保存JSON文件失败: {e}")
+        
+        print(f"[控制面板] 温度场计算: {len(json_components)}个组件")
+        
+        # 使用现有的热仿真后端
+        thermal_backend = ThermalBackend()
+        grid_shape = (256, 256)
+        layout_domain = self.main_window.layout_size
+        
+        # 直接获取numpy数组
+        temp_array = thermal_backend.compute(
+            json_components=json_components,
+            grid_shape=grid_shape,
+            layout_domain=layout_domain,
+            boundary_temperature=298.0
+        )
+        
+        print(f"[控制面板] 温度场计算完成: {temp_array.shape}, 范围: {temp_array.min():.1f}-{temp_array.max():.1f}K")
+        
+        # 触发统一的缓存和显示
+        if self.main_window.cache_field_image("temperature", temp_array, "温度场"):
+            self.main_window.display_field_image("temperature")
+            return True
+        else:
+            return False
+    
+    def _compute_pod_temperature_field(self) -> bool:
+        """计算POD温度场预测数据并显示"""
+        from backends.pod_temperature_backend import PODTemperatureBackend
+        
+        print("[控制面板] 开始POD温度场预测...")
+        
+        # 1. 获取组件数据
+        json_components = self.main_window.data_sync.get_components_for_json_export()
+        if not json_components:
+            print("[控制面板] POD温度场预测失败：没有组件数据")
+            return False
+        
+        print(f"[控制面板] POD温度场预测: {len(json_components)}个组件")
+        
+        # 2. 使用POD后端计算
+        try:
+            pod_backend = PODTemperatureBackend()
+            temp_array = pod_backend.compute(
+                json_components=json_components,
+                grid_shape=(256, 256),
+                layout_domain=self.main_window.layout_size
+            )
+            
+            print(f"[控制面板] POD预测完成: {temp_array.shape}, 范围: {temp_array.min():.1f}-{temp_array.max():.1f}K")
+            
+            # 3. 复用现有显示机制
+            if self.main_window.cache_field_image("pod_temperature", temp_array, "温度场预测"):
+                self.main_window.display_field_image("pod_temperature")
+                return True
+            else:
+                return False
+                
+        except Exception as e:
+            print(f"[控制面板] POD温度场预测失败: {e}")
+            return False
+    
+    def _compute_pod_reconstruction_field(self) -> bool:
+        """计算POD温度场反演数据并显示"""
+        print("[控制面板] POD温度场反演计算 - 待实现")
+        # TODO: 实现POD温度场反演逻辑
+        return False
     
     def _handle_image_display(self, image_type: str):
         """处理图像显示请求"""
@@ -407,7 +601,10 @@ class UnifiedControlPanel:
         tab_layout.addStretch()
         
         # 添加标签页
-        tab_name = f"{ComponentNames.DISPLAY_NAMES.get(component_type, component_type)}"
+        emoji = ComponentNames.COMPONENT_TYPE_ICONS.get(component_type, "📦")
+        # 使用标签页索引+1作为显示编号（从1开始计数）
+        display_number = self.components_tabs.count() + 1
+        tab_name = f"{display_number}-{emoji}"
         index = self.components_tabs.addTab(tab_widget, tab_name)
         
         # 记录映射
@@ -457,35 +654,68 @@ class UnifiedControlPanel:
         for component_data in components:
             self.add_component_tab(component_data)
     
-    # 兼容性属性
-    @property
-    def rect_button(self):
-        return getattr(self, '_rect_button', None)
-    
-    @property 
-    def circle_button(self):
-        return getattr(self, '_circle_button', None)
-    
-    @property
-    def capsule_button(self):
-        return getattr(self, '_capsule_button', None)
-    
-    @property
-    def radiator_button(self):
-        return getattr(self, '_radiator_button', None)
-    
-    @property
-    def add_sensor_button(self):
-        return getattr(self, 'sensor_button', None)
-    
-    @property
-    def select_mode_button(self):
-        return None
-    
     def append_output(self, text: str):
-        """添加输出文本（兼容性方法）"""
+        """添加输出文本"""
         if hasattr(self, 'console_output'):
             self.console_output.append(text)
+    
+    def _on_tab_changed(self, index: int):
+        """处理标签页切换事件"""
+        if index >= 0:  # 有效的标签页索引
+            # 查找对应的组件ID
+            component_id = None
+            for comp_id, tab_index in self.component_id_to_tab_index.items():
+                if tab_index == index:
+                    component_id = comp_id
+                    break
+            
+            # 检查是否已经是当前选中的组件，避免重复触发
+            if component_id and hasattr(self.main_window, 'data_sync'):
+                current_selected = self.main_window.data_sync.get_selected_component()
+                if current_selected != component_id:
+                    print(f"[控制面板] 标签页切换触发选择: {component_id}")
+                    self.main_window.data_sync.handle_component_selection(component_id)
+                else:
+                    print(f"[控制面板] 标签页切换 - 组件 {component_id} 已选中，跳过重复操作")
+    
+    def _on_property_changed(self, table: QTableWidget, component_id: str, row: int, col: int):
+        """处理属性表格修改事件"""
+        if col != 1:  # 只处理值列的修改
+            return
+        
+        try:
+            # 获取修改的属性名和新值
+            property_name = table.item(row, 0).text()
+            new_value_text = table.item(row, 1).text()
+            
+            print(f"[控制面板] 属性修改: {component_id} - {property_name} = {new_value_text}")
+            
+            # 根据属性类型解析新值
+            updates = {}
+            if property_name == "功率":
+                try:
+                    new_power = float(new_value_text)
+                    updates['power'] = new_power
+                except ValueError:
+                    print(f"[控制面板] 功率值格式错误: {new_value_text}")
+                    return
+            elif property_name == "散热温度":
+                try:
+                    # 处理带K单位的输入
+                    temp_text = new_value_text.replace('K', '').strip()
+                    new_cooling_temp = float(temp_text)
+                    updates['cooling_temperature'] = new_cooling_temp
+                except ValueError:
+                    print(f"[控制面板] 散热温度值格式错误: {new_value_text}")
+                    return
+            
+            # 通过数据同步器更新组件
+            if updates and hasattr(self.main_window, 'data_sync'):
+                self.main_window.data_sync.handle_component_update(component_id, updates)
+                print(f"[控制面板] 属性更新完成: {updates}")
+                
+        except Exception as e:
+            print(f"[控制面板] 属性修改处理失败: {e}")
 
 
 class ImageControlPanel(QWidget):
@@ -504,9 +734,12 @@ class ImageControlPanel(QWidget):
         
         # 图像控制行
         image_types = [
+            
+            ("temperature", "温度场仿真"),
             ("sdf", "SDF场"),
-            ("temperature", "温度场"),
-            ("voronoi", "泰森多边形")
+            ("pod_temperature", "温度场预测"),
+            ("voronoi", "泰森多边形"),
+            ("pod_reconstruction", "温度场反演")
         ]
         
         self.control_rows = {}
@@ -549,7 +782,7 @@ class ImageControlRow(QWidget):
         layout.setContentsMargins(5, 2, 5, 2)
         
         # 计算按钮
-        self.compute_button = QPushButton(f"🔄 计算{self.display_name}")
+        self.compute_button = QPushButton(f"🔄 {self.display_name}")
         self.compute_button.setMinimumWidth(120)
         self.compute_button.clicked.connect(lambda: self.compute_requested.emit(self.image_type))
         
@@ -564,57 +797,4 @@ class ImageControlRow(QWidget):
         layout.addStretch()
 
 
-# 在UnifiedControlPanel类中添加兼容性方法
-def add_compatibility_methods(cls):
-    """为UnifiedControlPanel添加兼容性方法"""
-    
-    def update_components_list(self):
-        """更新组件列表（兼容性方法）"""
-        # 从数据管理器获取组件并更新标签页
-        if hasattr(self.main_window, 'data_sync'):
-            try:
-                components = self.main_window.data_sync.get_all_components()
-                self._refresh_component_tabs(components)
-            except Exception as e:
-                print(f"[控制面板] 更新组件列表失败: {e}")
-    
-    def update_sensor_list(self):
-        """更新传感器列表（兼容性方法）"""
-        # 类似组件列表的更新逻辑
-        print("[控制面板] 更新传感器列表")
-    
-    def _refresh_component_tabs(self, components):
-        """刷新组件标签页"""
-        # 清空现有标签页
-        self.components_tabs.clear()
-        self.component_id_to_tab_index.clear()
-        
-        # 重新添加组件
-        for component_data in components:
-            self.add_component_tab(component_data)
-    
-    # 为兼容性添加按钮属性
-    @property
-    def rect_button(self):
-        return getattr(self, '_rect_button', None)
-    
-    @property 
-    def circle_button(self):
-        return getattr(self, '_circle_button', None)
-    
-    @property
-    def capsule_button(self):
-        return getattr(self, '_capsule_button', None)
-    
-    @property
-    def radiator_button(self):
-        return getattr(self, '_radiator_button', None)
-    
-    @property
-    def add_sensor_button(self):
-        return getattr(self, 'sensor_button', None)
-    
-    @property
-    def select_mode_button(self):
-        # 返回一个虚拟按钮，因为新架构中没有选择模式按钮
-        return None
+

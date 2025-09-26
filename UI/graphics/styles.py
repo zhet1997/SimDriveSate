@@ -26,6 +26,7 @@ class StylePresets:
         return GraphicsStyle(
             colormap="plasma",
             alpha=0.85,
+            show_colorbar=False,  # 背景温度场不显示colorbar，避免尺寸不匹配
             colorbar_label="温度 (K)",
             title="温度场分布"
         )
@@ -36,6 +37,7 @@ class StylePresets:
         return GraphicsStyle(
             colormap="RdBu",
             alpha=0.7,
+            show_colorbar=False,  # SDF背景不显示colorbar，避免尺寸不匹配
             colorbar_label="距离 (m)",
             title="有符号距离场"
         )

@@ -329,23 +329,53 @@ class CustomGraphicsScene(QGraphicsScene):
             'start_point': (aligned_start.x(), aligned_start.y()),
             'end_point': (aligned_end.x(), aligned_end.y()),
             'coords': ((aligned_start.x() + aligned_end.x()) / 2, (aligned_start.y() + aligned_end.y()) / 2),  # 中心点
-            'heat_dissipation_rate': 10.0  # 默认散热效率
+            'cooling_temperature': 273.0  # 默认散热温度(K)
         }
         
+        # 🔄 使用数据同步器处理散热器绘制（与其他组件保持一致）
+        # 转换为数据管理器格式（物理单位：米）
+        scene_scale = 4000  # 当前配置
+        
+        # 计算散热器长度和位置
+        start_x, start_y = radiator_state['start_point']
+        end_x, end_y = radiator_state['end_point']
+        center_x = (start_x + end_x) / 2
+        center_y = (start_y + end_y) / 2
+        length = ((end_x - start_x)**2 + (end_y - start_y)**2)**0.5
+        
+        manager_data = {
+            'type': 'radiator',
+            'center': [center_x / scene_scale, center_y / scene_scale],
+            'start_point': [start_x / scene_scale, start_y / scene_scale],
+            'end_point': [end_x / scene_scale, end_y / scene_scale],
+            'length': length / scene_scale,
+            'cooling_temperature': radiator_state.get('cooling_temperature', 273.0)
+        }
+        
+        # 通过数据同步器添加组件
+        from data_bridge.data_synchronizer import get_data_synchronizer
+        data_sync = get_data_synchronizer()
+        component_id = data_sync.handle_manual_draw(manager_data)
+        
+        print(f"[手动绘制] 通过数据管理器创建散热器: {component_id}")
+        
+        # 🔄 从数据管理器获取元件数据并创建UI显示
+        physical_element = data_sync.get_all_components()[-1]  # 获取最新添加的元件
+        
+        # 将物理格式转换为UI格式
+        main_window = self.views()[0].window()
+        ui_element_data = main_window.data_converter.convert_physical_to_ui(physical_element)
+        
         # 创建图形项
-        item = create_component_item(radiator_state)
+        item = create_component_item(ui_element_data)
         
         # 添加到场景（散热器不需要setPos，因为坐标已在绘制中处理）
         self.addItem(item)
         
+        print(f"[手动绘制] 散热器UI显示创建成功: {ui_element_data['type']}")
+        
         # 增加ID计数器
         self.component_id_counter += 1
-        
-        # 更新组件列表
-        if self.views():
-            view = self.views()[0]
-            if hasattr(view, 'window') and hasattr(view.window(), 'update_components_list'):
-                view.window().update_components_list()
     
     def create_permanent_item(self, rect: QRectF):
         """创建永久组件"""
@@ -362,36 +392,33 @@ class CustomGraphicsScene(QGraphicsScene):
         
         if self.current_draw_mode == 'rect':
             size = (rect.width(), rect.height())
-            component_state = {
+            element_state = {
                 'id': self.component_id_counter,
                 'type': 'rect',
                 'size': size,
-                'coords': (center_x, center_y),
-                'power': power,
-                'center': (center_x, center_y)
+                'coords': (center_x, center_y),  # UI格式使用coords坐标
+                'power': power
             }
             
         elif self.current_draw_mode == 'circle':
             # 使用较短边作为直径
             radius = min(rect.width(), rect.height()) / 2
-            component_state = {
+            element_state = {
                 'id': self.component_id_counter,
                 'type': 'circle',
                 'size': radius,
-                'coords': (center_x, center_y),
-                'power': power,
-                'center': (center_x, center_y)
+                'coords': (center_x, center_y),  # UI格式使用coords坐标
+                'power': power
             }
             
         elif self.current_draw_mode == 'capsule':
             size = (rect.width(), rect.height())
-            component_state = {
+            element_state = {
                 'id': self.component_id_counter,
                 'type': 'capsule',
                 'size': size,
-                'coords': (center_x, center_y),
-                'power': power,
-                'center': (center_x, center_y)
+                'coords': (center_x, center_y),  # UI格式使用coords坐标
+                'power': power
             }
         
         # 🔄 使用数据同步器处理手动绘制（新方式）
@@ -422,34 +449,34 @@ class CustomGraphicsScene(QGraphicsScene):
             
             print(f"[手动绘制] 通过数据管理器创建组件: {component_id}")
             
-            # 🔄 从数据管理器获取组件数据并创建UI显示
-            comp_data = data_sync.get_all_components()[-1]  # 获取最新添加的组件
+            # 🔄 从数据管理器获取元件数据并创建UI显示
+            physical_element = data_sync.get_all_components()[-1]  # 获取最新添加的元件
             
-            # 将数据管理器格式转换为UI格式
+            # 将物理格式转换为UI格式
             if self.views():
                 main_window = self.views()[0].window()
                 if hasattr(main_window, 'data_converter'):
-                    ui_comp_data = main_window.data_converter.convert_manager_data_to_ui(comp_data)
+                    ui_element_data = main_window.data_converter.convert_physical_to_ui(physical_element)
                     
                     # 创建图形项
-                    item = create_component_item(ui_comp_data)
+                    item = create_component_item(ui_element_data)
                     
                     # 添加到场景
                     self.addItem(item)
                     item.setPos(center_x, center_y)
                     
-                    print(f"[手动绘制] UI显示创建成功: {ui_comp_data['type']}")
+                    print(f"[手动绘制] UI显示创建成功: {ui_element_data['type']}")
                 else:
                     # 如果没有data_converter，使用原有方式
                     print("[手动绘制] 没有找到data_converter，使用原有方式")
-                    item = create_component_item(component_state)
+                    item = create_component_item(element_state)
                     self.addItem(item)
                     item.setPos(center_x, center_y)
         
         except Exception as e:
             print(f"[手动绘制] 数据管理器处理失败，使用原有方式: {e}")
             # 回退到原有方式
-            item = create_component_item(component_state)
+            item = create_component_item(element_state)
             self.addItem(item)
             item.setPos(center_x, center_y)
         

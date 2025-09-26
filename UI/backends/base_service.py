@@ -71,9 +71,9 @@ class ComputationService:
             if not isinstance(comp, dict):
                 return False, f"组件 {i} 必须是字典类型"
             
-            # 检查基本必需字段
-            if "shape" not in comp:
-                return False, f"组件 {i} 缺少shape字段"
+            # 检查基本必需字段 - 支持type或shape字段（外部接口兼容）
+            if "type" not in comp and "shape" not in comp:
+                return False, f"组件 {i} 缺少type或shape字段"
             
             if "center" not in comp:
                 return False, f"组件 {i} 缺少center字段"
