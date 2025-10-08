@@ -1,0 +1,192 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# PyTorch
+*.pth
+*.pt
+*.ckpt
+*.pkl
+*.pickle
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# IPython
+profile_default/
+ipython_config.py
+
+# pyenv
+.python-version
+
+# pipenv
+Pipfile.lock
+
+# PEP 582
+__pypackages__/
+
+# Celery
+celerybeat-schedule
+celerybeat.pid
+
+# SageMath parsed files
+*.sage.py
+
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Spyder project settings
+.spyderproject
+.spyproject
+
+# Rope project settings
+.ropeproject
+
+# mkdocs documentation
+/site
+
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Pyre type checker
+.pyre/
+
+# 数据集目录
+heat_dataset*/
+heat_dataset_*/
+experiments*/
+experiments_*/
+
+# 模型和训练相关
+model/
+models/
+checkpoints/
+checkpoint/
+saved_models/
+trained_models/
+
+# 日志文件
+*.log
+logs/
+log/
+*.out
+nohup.out
+
+# 数据文件
+*.npy
+*.npz
+*.h5
+*.hdf5
+*.csv
+*.tsv
+*.json
+*.jsonl
+*.parquet
+*.feather
+*.arrow
+
+# 图像和可视化
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.bmp
+*.tiff
+*.svg
+fig/
+figures/
+plots/
+visualizations/
+images/
+imgs/
+
+# 压缩文件
+*.zip
+*.tar
+*.tar.gz
+*.rar
+*.7z
+
+# 临时文件
+*.tmp
+*.temp
+temp/
+tmp/
+.tmp/
+.temp/
+
+# 系统文件
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# IDE和编辑器
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.settings/
+.classpath
+
+# 配置文件（根据项目需要调整）
+# config_*.yaml
+# con_*.yaml
+# partial_adjust_config.yaml
+
+
+# 备份文件
+*.bak
+*.backup
+*_backup
+*_old
+
+# 测试覆盖率
+.coverage
+htmlcov/
+.pytest_cache/
+.tox/
+
+# 文档生成
+docs/_build/
+.readthedocs.yml
+
+# 本地环境变量
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local

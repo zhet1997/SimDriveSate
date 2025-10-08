@@ -1,0 +1,94 @@
+# 布局与边界核心参数
+domain:
+  min: 0.5        # 布局域最小尺寸 [m]
+  max: 2          # 布局域最大尺寸 [m]
+  step: 0.01      # 尺寸间隔 [m]
+  distribution: "discrete_uniform"  # 离散均匀分布（生成 0.5, 0.6, ..., 2.0）
+
+# 小数精度配置（所有需要保留小数的参数在这里定义）
+decimal_precision:
+  cooling_temperature: 2         # 散热口温度保留2位小数（如260.50K）
+  material_kappa: 3              # 导热系数保留3位小数（如1.155 W/(m·K)）
+  cooling_line_length: 2         # 散热线段长度保留3位小数（如0.250m）
+  component_dimensions: 3        # 元件尺寸（宽/高/半径等）保留3位小数（如0.125m）
+  coordinates: 3                 # 坐标值保留3位小数（如(0.125, 0.375)m）
+  power_values: 2                # 离散功率值（如5.05W）保留2位小数
+  power_values_continuous: 2     # 连续功率值（如面积功率）保留2位小数
+# 材料导热系数配置
+material_kappa:
+  fixed: 1.155  # 导热系数固定值（核心新增）
+#  min: 1.155          # 最小导热系数 [W/(m·K)]
+#  max: 1.155          # 最大导热系数 [W/(m·K)]（此处min=max，实际为固定值）
+#  distribution: "truncated_normal"  # 截断正态分布（集中在中间值） κ=k⋅d
+
+# 散热口温度配置（匹配实际工况：260~295K）
+cooling_temperature:
+  min: 260.0      # 最低散热口温度 [K]
+  max: 290.0      # 最高散热口温度 [K]
+  distribution: "uniform"  # 均匀分布
+
+# 网格与样本参数
+mesh_size: [256, 256]        # 网格尺寸 (N, M)：N=y方向，M=x方向
+num_samples: 5500               # 生成样本总数
+save_root: "./heat_dataset0923"  # 样本保存根路径
+numerical_tolerance: 1e-8    # 数值计算精度容忍度
+boundary_conditions: []      # 预留边界条件配置
+
+# 单位说明
+units:
+  length: "m"                  # 长度单位（米）
+  temperature: "K"             # 温度单位（开尔文）
+  total_power: "W"             # 元件总功率单位（瓦特）
+  area_power: "W/m²"           # 元件面积功率单位（瓦每平方米）
+  thermal_conductivity: "W/(m·K)"  # 导热系数单位
+
+# 散热线段参数（长度 5~30cm，更符合卫星实际散热口）
+cooling_lines:
+  length_range: [0.05, 0.3]   # 散热口长度范围 [m]
+  distribution: "uniform"
+  min_num: 2                  # 固定生成 2 条散热线
+  max_num: 2
+  edges: ["bottom", "top", "left", "right"]  # 可选边界
+  overlap_threshold: 0.001    # 线段间最小间距 [m]
+  max_attempts: 10            # 生成最大尝试次数
+
+# 元件参数
+component:
+  # 1. 元件数量循环配置
+  num_components_range:
+    min: 10               # 起始元件数量
+    max: 20               # 结束元件数量
+    step: 1               # 数量间隔
+    samples_per_num: 100   # 每个数量的样本数
+
+  # 2. 功率区间概率配置（80% 元件取 5-20W，20% 元件取 30-50W）
+  power_ranges:
+    - min: 5.0             # 低功率区间：最小 5W
+      max: 20.0            # 低功率区间：最大 20W
+      step: 0.05            # 低功率区间：步长 0.05W
+      distribution: "discrete_uniform"  # 低功率区间：离散均匀分布
+      weight: 0.9          # 低功率区间：概率权重 90%
+      is_high_power: false # 标记为低功率
+    - min: 30.0            # 高功率区间：最小 30W
+      max: 50.0            # 高功率区间：最大 50W
+      step: 0.05            # 高功率区间：步长 0.05W
+      distribution: "discrete_uniform"  # 高功率区间：离散均匀分布
+      weight: 0.1          # 高功率区间：概率权重 10%
+      is_high_power: true  # 标记为高功率
+  force_power_proportion: True  # 强制按权重比例分配高低功率元件
+  shapes: ["rect", "circle", "capsule"]  # 元件形状选项
+  shape_probs: [0.55, 0.15, 0.3]  # 形状概率（矩形55%、圆形15%、胶囊30%）
+  distribution: "uniform"     # 元件尺寸分布类型（均匀分布）
+  max_sampling_attempts: 500  # 布局算法最大尝试次数（避免元件重叠失败）
+  area_ratio_range: [0.4, 0.5]  # 元件总面积占布局域的比例范围（40%~50%）
+  area_ratio_step: 0.005      # 面积占比间隔
+
+  # 各形状的尺寸范围 [min, max]（单位：m，确保面积合理）
+  rect:
+    width: [0.05, 0.3]        # 矩形宽度（5~30cm）
+    height: [0.05, 0.3]       # 矩形高度（5~30cm）
+  circle:
+    radius: [0.025, 0.15]     # 圆形半径（2.5~15cm，与矩形面积匹配）
+  capsule:
+    length: [0.15, 0.3]       # 胶囊总长度（含两端半圆，15~30cm）
+    width: [0.025, 0.1]       # 胶囊宽度（直径，2.5~10cm）
