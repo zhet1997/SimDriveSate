@@ -85,7 +85,7 @@ heat_dataset*/
 heat_dataset_*/
 experiments*/
 experiments_*/
-
+backup/
 # 模型和训练相关
 model/
 models/
