@@ -1,0 +1,17 @@
+# Streamlit版本卫星组件布局软件依赖
+# 基础依赖
+streamlit>=1.28.0
+plotly>=5.15.0
+pandas>=2.0.0
+numpy>=1.24.0
+
+# 科学计算
+scipy>=1.10.0
+matplotlib>=3.7.0
+
+# 系统监控（可选）
+psutil>=5.9.0
+
+# 原有项目依赖（如果需要）
+# PyQt6>=6.5.0  # 仅在需要时安装
+# scikit-learn>=1.3.0  # POD功能需要

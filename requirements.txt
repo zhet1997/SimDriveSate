@@ -1,29 +1,73 @@
 # 2D Satellite Layout Visualization Project Requirements
-# Python 3.8+ required
+# Python 3.8+ required (tested with Python 3.13)
 
-# Core GUI Framework
+# ===== 核心GUI框架 =====
 PyQt6>=6.4.0
 
-# Scientific Computing and Data Processing
+# ===== 科学计算和数据处理 =====
 numpy>=1.21.0
 scipy>=1.7.0
 
-# Data Visualization
+# ===== 数据可视化 =====
 matplotlib>=3.5.0
 
-# Data Serialization
+# ===== 数据序列化 =====
 PyYAML>=6.0
 
-# Optional: For enhanced numerical computations
-# scikit-learn>=1.0.0    # If ML features are added later
-# pandas>=1.3.0          # If data analysis features are needed
+# ===== 机器学习和POD模块 =====
+# POD温度场预测功能必需
+scikit-learn>=1.0.0
+pandas>=1.3.0
 
-# Development and Testing (optional)
-# pytest>=6.0.0          # For unit testing
-# pytest-qt>=4.0.0       # For PyQt testing
-# black>=22.0.0           # For code formatting
-# flake8>=4.0.0           # For code linting
+# ===== 优化算法 =====
+# 用于POD重构中的遗传算法优化
+pymoo>=0.6.0
 
-# Documentation (optional)
-# sphinx>=4.0.0           # For documentation generation
-# sphinx-rtd-theme>=1.0.0 # For documentation theme
+# ===== 可选依赖 - 高级功能 =====
+# 注释掉的包为可选安装，根据需要启用
+
+# FEniCS/DOLFINx - 有限元求解器 (用于精确热仿真)
+# 安装说明: conda install -c conda-forge fenics-dolfinx
+# dolfinx>=0.5.0
+
+# PyTorch - 深度学习模型 (用于U-Net等神经网络模型)
+# torch>=1.12.0
+# torchvision>=0.13.0
+
+# ===== 开发和测试工具 (可选) =====
+# 取消注释以启用开发工具
+
+# 单元测试
+# pytest>=6.0.0
+# pytest-qt>=4.0.0          # PyQt应用测试
+
+# 代码格式化和检查
+# black>=22.0.0              # 代码格式化
+# flake8>=4.0.0              # 代码检查
+# isort>=5.0.0               # 导入排序
+
+# 类型检查
+# mypy>=0.950                # 静态类型检查
+
+# ===== 文档生成 (可选) =====
+# sphinx>=4.0.0              # 文档生成
+# sphinx-rtd-theme>=1.0.0    # 文档主题
+
+# ===== 性能分析 (可选) =====
+# line_profiler>=3.0.0       # 性能分析
+# memory_profiler>=0.60.0    # 内存分析
+
+# ===== 安装说明 =====
+# 
+# 基础安装 (仅GUI功能):
+#   pip install PyQt6 numpy scipy matplotlib PyYAML
+#
+# 完整安装 (包含POD功能):
+#   pip install -r requirements.txt
+#
+# FEniCS安装 (精确热仿真):
+#   conda install -c conda-forge fenics-dolfinx
+#
+# 开发环境安装:
+#   pip install -r requirements.txt
+#   # 然后取消注释开发工具部分并安装

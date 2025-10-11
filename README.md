@@ -13,12 +13,22 @@ A PyQt6-based application for visualizing and designing 2D satellite component l
 
 ## 📋 Requirements
 
-- Python 3.8+
-- PyQt6 6.4.0+
-- NumPy 1.21.0+
-- SciPy 1.7.0+
-- Matplotlib 3.5.0+
-- PyYAML 6.0+
+### 必需依赖
+- Python 3.8+ (推荐 3.9-3.13)
+- PyQt6 6.4.0+ (GUI框架)
+- NumPy 1.21.0+ (数值计算)
+- SciPy 1.7.0+ (科学计算)
+- Matplotlib 3.5.0+ (数据可视化)
+- PyYAML 6.0+ (配置文件)
+
+### POD功能依赖
+- scikit-learn 1.0.0+ (机器学习)
+- pandas 1.3.0+ (数据处理)
+- pymoo 0.6.0+ (优化算法)
+
+### 可选依赖
+- DOLFINx (FEniCS) - 精确有限元热仿真
+- PyTorch - 深度学习模型支持
 
 ## 🛠️ Installation
 
