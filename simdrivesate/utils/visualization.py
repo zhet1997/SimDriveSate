@@ -19,7 +19,8 @@ def visualize_layout(
     layout_domain: Tuple[float, float],
     save_path: Optional[str] = None,
     show_grid: bool = False,
-    mesh_size: Optional[Tuple[int, int]] = None
+    mesh_size: Optional[Tuple[int, int]] = None,
+    cooling_lines: Optional[List[Dict]] = None
 ) -> None:
     """
     可视化布局结果
@@ -30,6 +31,7 @@ def visualize_layout(
         save_path: 保存路径，None则显示
         show_grid: 是否显示网格线
         mesh_size: 网格尺寸 (N, M)
+        cooling_lines: 散热线列表，每个散热线包含 edge, endpoints, length
     """
     layout_width, layout_height = layout_domain
     
@@ -153,6 +155,58 @@ def visualize_layout(
             fontweight='bold'
         )
     
+    # 绘制散热线
+    if cooling_lines:
+        for i, cooling_line in enumerate(cooling_lines):
+            endpoints = cooling_line.get('endpoints', [])
+            edge = cooling_line.get('edge', 'unknown')
+            length = cooling_line.get('length', 0)
+            
+            if len(endpoints) == 2:
+                (x1, y1), (x2, y2) = endpoints
+                
+                # 根据边缘位置选择颜色
+                edge_colors = {
+                    'top': 'blue',
+                    'bottom': 'cyan',
+                    'left': 'green',
+                    'right': 'lime'
+                }
+                line_color = edge_colors.get(edge, 'blue')
+                
+                # 绘制散热线（用粗线表示）
+                ax.plot(
+                    [x1, x2], [y1, y2],
+                    color=line_color,
+                    linewidth=5,
+                    linestyle='-',
+                    label=f'散热线 ({edge})' if i == 0 or edge != cooling_lines[i-1].get('edge') else '',
+                    alpha=0.7,
+                    zorder=10,  # 确保散热线在元件上层
+                    solid_capstyle='round'
+                )
+                
+                # 在散热线端点添加标记
+                ax.plot([x1, x2], [y1, y2], 'o', color=line_color, 
+                       markersize=6, markeredgecolor='white', markeredgewidth=1.5, zorder=11)
+                
+                # 在散热线中点添加长度标注
+                mid_x, mid_y = (x1 + x2) / 2, (y1 + y2) / 2
+                ax.text(
+                    mid_x, mid_y,
+                    f'{length*100:.1f}cm',
+                    ha='center',
+                    va='bottom' if edge in ['top', 'bottom'] else 'center',
+                    fontsize=8,
+                    color=line_color,
+                    fontweight='bold',
+                    bbox=dict(boxstyle='round,pad=0.3', facecolor='white', edgecolor=line_color, alpha=0.8)
+                )
+        
+        # 添加图例
+        if cooling_lines:
+            ax.legend(loc='upper right', fontsize=9, framealpha=0.9)
+    
     plt.tight_layout()
     
     if save_path is not None:
@@ -181,14 +235,16 @@ def visualize_layout_from_json(
         layout_data = json.load(f)
     
     components = layout_data['components']
-    layout_domain = tuple(layout_data['layout_domain'])
+    layout_domain = tuple(layout_data['layout_domain'].values())
     mesh_size = tuple(layout_data['mesh_size']) if 'mesh_size' in layout_data else None
+    cooling_lines = layout_data.get('cooling_lines', [])
     
     visualize_layout(
         components=components,
         layout_domain=layout_domain,
         save_path=save_path,
         show_grid=show_grid,
-        mesh_size=mesh_size
+        mesh_size=mesh_size,
+        cooling_lines=cooling_lines
     )
 

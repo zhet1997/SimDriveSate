@@ -86,11 +86,25 @@ class SeqLS(LayoutInterface):
                 )
                 component_specs.append(spec)
             
-            success = len(placed_components) == len(components)
-            message = "布局成功" if success else f"部分布局成功：{len(placed_components)}/{len(components)}"
+            # 是否全部元件都成功放置
+            all_placed = len(placed_components) == len(components)
+            
+            # 根据配置决定是否接受部分布局
+            if self.config.require_all_components:
+                # 要求所有元件都必须布局成功
+                layout_success = all_placed
+                message = "布局成功" if all_placed else f"布局失败：{len(placed_components)}/{len(components)} 元件未全部放置"
+            else:
+                # 允许部分布局，只要有元件成功放置就视为成功
+                layout_success = len(placed_components) > 0
+                if all_placed:
+                    message = "布局成功：所有元件已放置"
+                else:
+                    message = f"部分布局成功：{len(placed_components)}/{len(components)} 元件已放置"
             
             return LayoutResult(
-                success=success,
+                success=layout_success,
+                all_placed=all_placed,
                 components=component_specs,
                 layout_domain=self.config.layout_domain,
                 mesh_size=self.config.mesh_size,

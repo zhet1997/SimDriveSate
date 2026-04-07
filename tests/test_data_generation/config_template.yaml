@@ -1,13 +1,15 @@
 # 基本配置
-num_samples: 5500
-output_dir: "./heat_dataset_new_new"
+num_samples: 50
+output_dir: "./heat_dataset"
 
 # 布局域配置
 domain:
+  size_priority: "area_ratio"  # "area_ratio" 或 "side_length"
   min: 0.5        # 布局域最小尺寸 [m]
   max: 2          # 布局域最大尺寸 [m]
   step: 0.01      # 尺寸间隔 [m]
-  distribution: "discrete_uniform"  # 离散均匀分布（生成 0.5, 0.6, ..., 2.0）
+  area_ratio_range: [0.4, 0.5]  # 元件总面积占布局域的比例范围（40%~50%）
+  area_ratio_step: 0.005      # 面积占比间隔
 
 # 求解器配置
 solver:
@@ -17,14 +19,11 @@ solver:
   thermal_conductivity_distribution: "truncated_normal"  # 截断正态分布
   numerical_tolerance: 1e-8    # 数值计算精度容忍度
 
-# 边界条件配置
-boundary_conditions: []      # 预留边界条件配置
-
 # 单位说明
 units:
   length: "m"                  # 长度单位（米）
   temperature: "K"             # 温度单位（开尔文）
-  total_power: "W"             # 元件总功率单位（瓦特）
+  power: "W"             # 元件总功率单位（瓦特）
   area_power: "W/m²"           # 元件面积功率单位（瓦每平方米）
   thermal_conductivity: "W/(m·K)"  # 导热系数单位
 
@@ -41,50 +40,26 @@ cooling:
 # 元件参数
 component:
   # 1. 元件数量循环配置
-  num_components_range:
+  max_sampling_attempts: 50  # 布局算法最大尝试次数（避免元件重叠失败）
+  component_num:
     min: 10               # 起始元件数量
     max: 20               # 结束元件数量
     step: 1               # 数量间隔
-    samples_per_num: 10   # 每个数量的样本数
 
-  # 2. 功率区间概率配置（80% 元件取 5-20W，20% 元件取 30-50W）
-  power_ranges:
-    - min: 5.0             # 低功率区间：最小 5W
-      max: 20.0            # 低功率区间：最大 20W
-      step: 1            # 低功率区间：步长 1W
-      distribution: "discrete_uniform"  # 低功率区间：离散均匀分布（5,6,...,20）
-      weight: 0.9          # 低功率区间：概率权重 80%
-      is_high_power: false # 标记为低功率
-    - min: 30.0            # 高功率区间：最小 30W
-      max: 50.0            # 高功率区间：最大 50W
-      step: 1            # 高功率区间：步长 1W
-      distribution: "discrete_uniform"  # 高功率区间：离散均匀分布（30,31,...,50）
-      weight: 0.1          # 高功率区间：概率权重 20%
-      is_high_power: true  # 标记为高功率
-  force_power_proportion: True  # 新增：True=强制比例，False=概率抽样
-  shapes: ["rect", "circle", "capsule"]  # 元件形状选项
-  shape_probs: [0.55, 0.15, 0.3]  # 形状概率（矩形55%、圆形15%、胶囊30%）
-  distribution: "uniform"     # 元件尺寸分布类型（均匀分布）
-  max_sampling_attempts: 500  # 布局算法最大尝试次数（避免元件重叠失败）
-  area_ratio_range: [0.4, 0.5]  # 元件总面积占布局域的比例范围（40%~50%）
-  area_ratio_step: 0.005      # 面积占比间隔
+  # 2. 简化功率配置：连续区间 + 高功率概率
+  component_power:
+    power_low_range: [5.0, 20.0]
+    power_high_range: [30.0, 50.0]
+    high_power_prob: 0.1
+    
 
   # 各形状的尺寸范围 [min, max]（单位：m，确保面积合理）
-  rect_width_range: [0.05, 0.3]        # 矩形宽度（5~30cm）
-  rect_height_range: [0.05, 0.3]       # 矩形高度（5~30cm）
-  circle_radius_range: [0.025, 0.15]     # 圆形半径（2.5~15cm，与矩形面积匹配）
-  capsule_length_range: [0.15, 0.3]       # 胶囊总长度（含两端半圆，15~30cm）
-  capsule_width_range: [0.025, 0.1]       # 胶囊宽度（直径，2.5~10cm）
-
-# 精度配置
-decimal_precision:
-  coordinates: 3
-  dimensions: 3
-  power: 2
-  temperature: 2
-  cooling_temperature: 2
-  material_kappa: 3
-  cooling_line_length: 2
-  component_dimensions: 3
-  power_values: 2
-  power_values_continuous: 2
+  component_shape:
+    shapes: ["rect", "circle", "capsule"]  # 元件形状选项
+    shape_probs: [0.55, 0.15, 0.3]  # 形状概率（矩形55%、圆形15%、胶囊30%）
+    distribution: "uniform"     # 元件尺寸分布类型（均匀分布）
+    rect_width_range: [0.05, 0.3]        # 矩形宽度（5~30cm）
+    rect_height_range: [0.05, 0.3]       # 矩形高度（5~30cm）
+    circle_radius_range: [0.025, 0.15]     # 圆形半径（2.5~15cm，与矩形面积匹配）
+    capsule_length_range: [0.05, 0.3]       # 胶囊总长度（含两端半圆，5~30cm）
+    capsule_width_range: [0.025, 0.1]       # 胶囊宽度（直径，2.5~10cm）

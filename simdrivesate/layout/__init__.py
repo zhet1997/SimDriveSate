@@ -13,11 +13,13 @@
 
 from .seq_ls import SeqLS
 from .interfaces import LayoutInterface, LayoutConfig, LayoutResult
+from .sample_def import SampleDefinition
 
 __all__ = [
     "SeqLS",
     "LayoutInterface",
     "LayoutConfig",
     "LayoutResult",
+    "SampleDefinition",
 ]
 

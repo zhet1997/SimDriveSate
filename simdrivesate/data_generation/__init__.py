@@ -9,10 +9,12 @@
 
 from .interfaces import DataGenerationConfig, DataGenerationResult, GenerationStage
 from .generator import DataGenerator
+from simdrivesate.layout import SampleDefinition
 
 __all__ = [
     "DataGenerationConfig",
     "DataGenerationResult", 
     "DataGenerator",
     "GenerationStage",
+    "SampleDefinition",
 ]

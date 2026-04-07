@@ -19,7 +19,7 @@ SimDriveSate 数值计算模块
 
 from .interfaces import SolverConfig, SolverResult, HeatSource, BoundaryCondition
 from .fenicsx_solver import FenicsxSolver
-from .temperature_solver import TemperatureFieldSolver
+from .temperature_solver import TemperatureFieldSolver, solve_from_definition_file
 
 __all__ = [
     'SolverConfig',
@@ -27,7 +27,8 @@ __all__ = [
     'HeatSource',
     'BoundaryCondition',
     'FenicsxSolver',
-    'TemperatureFieldSolver'
+    'TemperatureFieldSolver',
+    'solve_from_definition_file'
 ]
 
 __version__ = '1.0.0'

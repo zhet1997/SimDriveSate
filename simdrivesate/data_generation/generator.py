@@ -24,22 +24,14 @@ project_root = os.path.dirname(os.path.dirname(current_dir))
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
-from simdrivesate.layout import SeqLS, LayoutConfig, LayoutResult as LayoutResultBase
+from simdrivesate.layout import SeqLS, LayoutConfig
 from simdrivesate.utils.visualization import visualize_layout
-
-# 延迟导入求解器模块，避免dolfinx依赖问题
-try:
-    from simdrivesate.solver import TemperatureFieldSolver, SolverConfig as SolverConfigBase, HeatSource, BoundaryCondition
-    SOLVER_AVAILABLE = True
-except ImportError as e:
-    print(f"警告: 求解器模块不可用 ({e})，温度场计算功能将被禁用")
-    SOLVER_AVAILABLE = False
-
+# from simdrivesate.solver import TemperatureFieldSolver, SolverConfig as SolverConfigBase, HeatSource, BoundaryCondition
 from .interfaces import (
     DataGenerationConfig, DataGenerationResult, LayoutResult, TemperatureResult,
-    GenerationStage, ComponentConfig, DomainConfig, CoolingConfig, SolverConfig
+    GenerationStage
 )
-
+from simdrivesate.layout import SampleDefinition
 logger = logging.getLogger(__name__)
 
 
@@ -141,11 +133,7 @@ class DataGenerator:
         
         Returns:
             温度场结果列表
-        """
-        if not SOLVER_AVAILABLE:
-            logger.error("求解器模块不可用，无法计算温度场")
-            return []
-            
+        """      
         if GenerationStage.TEMPERATURE not in self.config.enabled_stages:
             logger.warning("温度场计算阶段未启用")
             return []
@@ -250,86 +238,104 @@ class DataGenerator:
     
     def _generate_single_layout(self, sample_idx: int) -> LayoutResult:
         """生成单个布局"""
-        try:
-            # 生成元件
-            components = self._generate_components(sample_idx)
+        # 生成元件
+        components = self._generate_components(sample_idx)
+        
+        # 计算布局域
+        layout_domain = self._calculate_layout_domain(components)
+        
+        # 生成散热线
+        cooling_lines = self._generate_cooling_lines(layout_domain)
+        
+        # 执行布局
+        layout_config = LayoutConfig(
+            layout_domain=layout_domain,
+            mesh_size=self.config.solver.mesh_size,
+            tolerance=self.config.component.tolerance,
+            max_sampling_attempts=self.config.component.max_sampling_attempts,
+            require_all_components=False  # 默认要求所有元件都布局成功
+        )
+        
+        seq_ls = SeqLS(layout_config)
+        layout_result = seq_ls.layout(components)
+        
+        if layout_result.success:
+            # 转换ComponentSpec对象为字典
+            components_dict = []
+            for comp in layout_result.components:
+                if hasattr(comp, 'to_dict'):
+                    components_dict.append(comp.to_dict())
+                else:
+                    components_dict.append(comp)
             
-            # 计算布局域
-            layout_domain = self._calculate_layout_domain(components)
-            
-            # 生成散热线
-            cooling_lines = self._generate_cooling_lines(layout_domain)
-            
-            # 执行布局
-            layout_config = LayoutConfig(
+            # 保存布局结果
+            layout_data = LayoutResult(
+                sample_id=sample_idx,
+                success=True,
+                message=f"布局生成成功: {layout_result.message}",
                 layout_domain=layout_domain,
-                mesh_size=self.config.solver.mesh_size,
-                tolerance=self.config.component.tolerance,
-                max_sampling_attempts=self.config.component.max_sampling_attempts
+                components=components_dict,
+                cooling_lines=cooling_lines,
+                all_placed=layout_result.all_placed
             )
             
-            seq_ls = SeqLS(layout_config)
-            layout_result = seq_ls.layout(components)
+            layout_file = self.layout_dir / f"layout_{sample_idx:04d}.json"
+            layout_data.to_json(str(layout_file))
             
-            if layout_result.success:
-                # 转换ComponentSpec对象为字典
-                components_dict = []
-                for comp in layout_result.components:
-                    if hasattr(comp, 'to_dict'):
-                        components_dict.append(comp.to_dict())
-                    else:
-                        components_dict.append(comp)
+
+            # 保存完整的样本定义（包含求解器参数）
+            try:
+                # 生成随机求解器参数
+                boundary_temp = random.uniform(
+                    self.config.solver.boundary_temperature_range[0],
+                    self.config.solver.boundary_temperature_range[1]
+                )
+                thermal_cond = random.uniform(
+                    self.config.solver.thermal_conductivity_range[0],
+                    self.config.solver.thermal_conductivity_range[1]
+                )
                 
-                # 保存布局结果
-                layout_data = LayoutResult(
+                # 创建完整的样本定义
+                sample_def = SampleDefinition(
                     sample_id=sample_idx,
-                    success=True,
-                    message="布局生成成功",
                     layout_domain=layout_domain,
                     components=components_dict,
-                    cooling_lines=cooling_lines
+                    cooling_lines=cooling_lines,
+                    solver_config={
+                        "mesh_size": list(self.config.solver.mesh_size),
+                        "boundary_temperature": boundary_temp,
+                        "thermal_conductivity": thermal_cond,
+                        "numerical_tolerance": self.config.solver.numerical_tolerance
+                    }
                 )
                 
-                layout_file = self.layout_dir / f"layout_{sample_idx:04d}.json"
-                layout_data.to_json(str(layout_file))
+                # 保存到layout目录
+                layout_sample_dir = self.layout_dir / f"sample_{sample_idx:04d}"
+                layout_sample_dir.mkdir(exist_ok=True)
+                sample_def.to_json(str(layout_sample_dir / "sample_definition.json"))
                 
-                return layout_data
-            else:
-                return LayoutResult(
-                    sample_id=sample_idx,
-                    success=False,
-                    message=f"布局失败: {layout_result.message}",
-                    layout_domain=layout_domain,
-                    components=[],
-                    cooling_lines=[]
-                )
-                
-        except Exception as e:
-            logger.error(f"布局 {sample_idx} 生成失败: {str(e)}")
+                logger.info(f"Sample {sample_idx}: Saved complete definition "
+                            f"(T={boundary_temp:.2f}K, kappa={thermal_cond:.3f}W/(m·K))")
+            except Exception as e:
+                logger.error(f"Sample {sample_idx}: Failed to save sample definition: {e}")
+            return layout_data
+        
+        else:
             return LayoutResult(
                 sample_id=sample_idx,
                 success=False,
-                message=f"布局生成失败: {str(e)}",
-                layout_domain=(0.1, 0.1),
+                message=f"布局失败: {layout_result.message}",
+                layout_domain=layout_domain,
                 components=[],
                 cooling_lines=[]
             )
+            
     
     def _generate_single_temperature(self, layout_file: Path) -> TemperatureResult:
         """计算单个温度场"""
-        if not SOLVER_AVAILABLE:
-            return TemperatureResult(
-                sample_id=0,
-                success=False,
-                message="求解器模块不可用",
-                boundary_temperature=0.0,
-                thermal_conductivity=0.0,
-                temperature_field=[],
-                heat_source_matrix=[],
-                max_temperature=0.0,
-                min_temperature=0.0,
-                avg_temperature=0.0
-            )
+        
+        # 延迟导入 solver，避免在主进程中初始化 MPI
+        from simdrivesate.solver import TemperatureFieldSolver, SolverConfig as SolverConfigBase, HeatSource, BoundaryCondition
             
         try:
             # 加载布局数据
@@ -348,15 +354,28 @@ class DataGenerator:
                     avg_temperature=0.0
                 )
             
-            # 生成随机参数
-            boundary_temp = random.uniform(
-                self.config.solver.boundary_temperature_range[0],
-                self.config.solver.boundary_temperature_range[1]
-            )
-            thermal_cond = random.uniform(
-                self.config.solver.thermal_conductivity_range[0],
-                self.config.solver.thermal_conductivity_range[1]
-            )
+            # 从 sample_definition.json 读取已确定的参数
+            sample_dir_for_json = self.layout_dir / layout_file.parent.name
+            json_file = sample_dir_for_json / "sample_definition.json"
+            
+            if json_file.exists():
+                # 从JSON读取参数
+                sample_def = SampleDefinition.from_json(str(json_file))
+                boundary_temp = sample_def.solver_config["boundary_temperature"]
+                thermal_cond = sample_def.solver_config["thermal_conductivity"]
+                logger.info(f"Sample {layout_data.sample_id}: Loaded solver params from JSON "
+                            f"(T={boundary_temp:.2f}K, kappa={thermal_cond:.3f}W/(m·K))")
+            else:
+                # 兼容：如果JSON不存在，回退到随机生成
+                logger.warning(f"Sample {layout_data.sample_id}: sample_definition.json not found, using random params")
+                boundary_temp = random.uniform(
+                    self.config.solver.boundary_temperature_range[0],
+                    self.config.solver.boundary_temperature_range[1]
+                )
+                thermal_cond = random.uniform(
+                    self.config.solver.thermal_conductivity_range[0],
+                    self.config.solver.thermal_conductivity_range[1]
+                )
             
             # 创建求解器配置
             solver_config = SolverConfigBase(
@@ -546,52 +565,43 @@ class DataGenerator:
     def _generate_components(self, sample_idx: int) -> List[Dict[str, Any]]:
         """生成元件列表"""
         # 确定元件数量
-        if isinstance(self.config.component.num_components_range, tuple):
-            min_comp, max_comp = self.config.component.num_components_range
-        else:
-            min_comp = self.config.component.num_components_range.min
-            max_comp = self.config.component.num_components_range.max
+        min_comp = self.config.component.component_num.min
+        max_comp = self.config.component.component_num.max
         num_components = random.randint(min_comp, max_comp)
         
         components = []
         for i in range(num_components):
             # 选择形状
             shape = random.choices(
-                self.config.component.shapes,
-                weights=self.config.component.shape_probs
+                self.config.component.component_shape.shapes,
+                weights=self.config.component.component_shape.shape_probs
             )[0]
             
             comp = {"id": i, "shape": shape}
             
             # 生成形状参数
             if shape == "rect":
-                comp["width"] = round(random.uniform(*self.config.component.rect_width_range), 
+                comp["width"] = round(random.uniform(*self.config.component.component_shape.rect_width_range), 
                                     self.config.decimal_precision.dimensions)
-                comp["height"] = round(random.uniform(*self.config.component.rect_height_range), 
+                comp["height"] = round(random.uniform(*self.config.component.component_shape.rect_height_range), 
                                      self.config.decimal_precision.dimensions)
             elif shape == "circle":
-                comp["radius"] = round(random.uniform(*self.config.component.circle_radius_range), 
+                comp["radius"] = round(random.uniform(*self.config.component.component_shape.circle_radius_range), 
                                      self.config.decimal_precision.dimensions)
             elif shape == "capsule":
-                comp["length"] = round(random.uniform(*self.config.component.capsule_length_range), 
+                comp["length"] = round(random.uniform(*self.config.component.component_shape.capsule_length_range), 
                                      self.config.decimal_precision.dimensions)
-                comp["width"] = round(random.uniform(*self.config.component.capsule_width_range), 
+                comp["width"] = round(random.uniform(*self.config.component.component_shape.capsule_width_range), 
                                     self.config.decimal_precision.dimensions)
                 comp["rotation"] = random.choice([0, 90])
             
-            # 生成功率（支持复杂功率区间）
-            if hasattr(self.config.component, 'power_ranges') and self.config.component.power_ranges:
-                # 使用功率区间配置
-                power_range = random.choices(
-                    self.config.component.power_ranges,
-                    weights=[pr.weight for pr in self.config.component.power_ranges]
-                )[0]
-                power = round(random.uniform(power_range.min, power_range.max), 
-                             self.config.decimal_precision.power)
+            # 生成功率（简化：两个连续区间 + 高功率概率）
+            if random.random() < self.config.component.component_power.high_power_prob:
+                pr_min, pr_max = self.config.component.component_power.power_high_range
             else:
-                # 使用简单功率范围
-                power = round(random.uniform(*self.config.component.power_range), 
-                             self.config.decimal_precision.power)
+                pr_min, pr_max = self.config.component.component_power.power_low_range
+            power = round(random.uniform(pr_min, pr_max), self.config.decimal_precision.power)
+        
             comp["power"] = power
             
             components.append(comp)
@@ -599,7 +609,7 @@ class DataGenerator:
         return components
     
     def _calculate_layout_domain(self, components: List[Dict[str, Any]]) -> Tuple[float, float]:
-        """计算布局域尺寸"""
+        """计算布局域尺寸（支持优先面积占比或边长）"""
         # 计算元件总面积
         total_area = 0.0
         for comp in components:
@@ -612,27 +622,23 @@ class DataGenerator:
                 rect_len = comp["length"] - comp["width"]
                 area = rect_len * comp["width"] + np.pi * radius ** 2
             total_area += area
-        
-        # 选择面积占比
-        area_ratio = random.uniform(*self.config.domain.area_ratio_range)
-        
-        # 计算理论边长
-        theoretical_side = np.sqrt(total_area / area_ratio)
-        
-        # 选择最接近的候选尺寸
-        if hasattr(self.config.domain, 'min') and hasattr(self.config.domain, 'max'):
-            min_side = self.config.domain.min
-            max_side = self.config.domain.max
-            step = self.config.domain.step
-        else:
-            min_side, max_side = self.config.domain.domain_size_range
-            step = self.config.domain.domain_step
-        
+            
+        priority = getattr(self.config.domain, 'size_priority', 'area_ratio')
+        min_side = self.config.domain.min
+        max_side = self.config.domain.max
+        step = self.config.domain.step
         candidates = np.arange(min_side, max_side + step/2, step)
-        diff = np.abs(candidates - theoretical_side)
-        matched_side = candidates[np.argmin(diff)]
-        
-        return (matched_side, matched_side)
+        if priority == 'side_length':
+            # 先采样边长
+            side = random.uniform(min_side, max_side)
+            side = candidates[np.argmin(np.abs(candidates - side))]
+            return (side, side)
+        else:
+            # 先采样面积占比，再反推边长
+            area_ratio = random.uniform(*self.config.domain.area_ratio_range)
+            theoretical_side = np.sqrt(total_area / area_ratio)
+            side = candidates[np.argmin(np.abs(candidates - theoretical_side))]
+            return (side, side)
     
     def _generate_cooling_lines(self, layout_domain: Tuple[float, float]) -> List[Dict[str, Any]]:
         """生成散热线"""
@@ -707,6 +713,7 @@ class DataGenerator:
             visualize_layout(
                 components=layout_data.components,
                 layout_domain=layout_data.layout_domain,
+                cooling_lines=layout_data.cooling_lines,
                 save_path=str(layout_img)
             )
             

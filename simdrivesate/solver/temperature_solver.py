@@ -91,13 +91,7 @@ class TemperatureFieldSolver:
         self.result.calculate_statistics()
         
         return self.result
-            
-        # except Exception as e:
-        #     self.result = SolverResult(
-        #         success=False,
-        #         message=f"求解失败: {str(e)}"
-        #     )
-        #     return self.result
+
     
     def _interpolate_to_grid(self, x: np.ndarray, y: np.ndarray, values: np.ndarray) -> np.ndarray:
         """
@@ -211,3 +205,132 @@ class TemperatureFieldSolver:
             求解结果
         """
         return SolverResult.from_json(file_path)
+
+
+def solve_from_definition_file(json_path: str, output_dir: Optional[str] = None) -> SolverResult:
+    """
+    从样本定义JSON文件独立运行求解器
+    
+    这是一个独立的函数，仅凭 sample_definition.json 即可完成温度场计算。
+    不依赖数据生成器或其他模块。
+    
+    Args:
+        json_path: sample_definition.json 文件路径
+        output_dir: 输出目录（如果为None，则输出到JSON文件所在目录）
+    
+    Returns:
+        SolverResult: 求解结果
+    
+    Example:
+        >>> from simdrivesate.solver import solve_from_definition_file
+        >>> result = solve_from_definition_file("sample_0001/sample_definition.json")
+        >>> print(f"Max temperature: {result.max_temperature:.2f} K")
+    """
+    import json
+    from pathlib import Path
+    import logging
+    
+    logger = logging.getLogger(__name__)
+    
+    # 读取样本定义
+    json_path = Path(json_path)
+    if not json_path.exists():
+        raise FileNotFoundError(f"Sample definition file not found: {json_path}")
+    
+    with open(json_path, 'r', encoding='utf-8') as f:
+        sample_data = json.load(f)
+    
+    logger.info(f"Loading sample definition from {json_path}")
+    
+    # 提取布局域尺寸
+    if isinstance(sample_data['layout_domain'], dict):
+        layout_domain = (
+            sample_data['layout_domain']['width'],
+            sample_data['layout_domain']['height']
+        )
+    else:
+        layout_domain = tuple(sample_data['layout_domain'])
+    
+    # 提取求解器配置
+    solver_cfg = sample_data['solver_config']
+    mesh_size = tuple(solver_cfg['mesh_size'])
+    boundary_temp = solver_cfg['boundary_temperature']
+    thermal_cond = solver_cfg['thermal_conductivity']
+    tolerance = solver_cfg.get('numerical_tolerance', 1e-8)
+    
+    # 创建求解器配置
+    config = SolverConfig(
+        layout_domain=layout_domain,
+        mesh_size=mesh_size,
+        boundary_temperature=boundary_temp,
+        thermal_conductivity=thermal_cond,
+        tolerance=tolerance
+    )
+    
+    logger.info(f"Solver config: domain={layout_domain}, mesh={mesh_size}, "
+                f"T_boundary={boundary_temp:.2f}K, kappa={thermal_cond:.3f}W/(m·K)")
+    
+    # 创建求解器
+    solver = TemperatureFieldSolver(config)
+    
+    # 构建边界条件（从冷却线）
+    boundary_conditions = []
+    for cooling_line in sample_data['cooling_lines']:
+        bc = BoundaryCondition(
+            endpoints=(
+                tuple(cooling_line['endpoints'][0]),
+                tuple(cooling_line['endpoints'][1])
+            ),
+            temperature=cooling_line['temperature']
+        )
+        boundary_conditions.append(bc)
+    
+    solver.set_boundary_conditions(boundary_conditions)
+    
+    # 构建热源（从元件）
+    heat_sources = []
+    for comp in sample_data['components']:
+        # 创建HeatSource对象
+        hs = HeatSource(
+            id=comp['id'],
+            shape=comp['shape'],
+            center=tuple(comp['center']),
+            power=comp['power'],
+            width=comp.get('width'),
+            height=comp.get('height'),
+            radius=comp.get('radius'),
+            length=comp.get('length'),
+            rotation=comp.get('rotation')
+        )
+        heat_sources.append(hs)
+    
+    # 运行求解
+    logger.info(f"Running solver with {len(heat_sources)} heat sources and {len(boundary_conditions)} boundary conditions")
+    result = solver.solve(heat_sources)
+    
+    if not result.success:
+        logger.error(f"Solver failed: {result.message}")
+        return result
+    
+    logger.info(f"Solver completed successfully. T_max={result.max_temperature:.2f}K, "
+                f"T_min={result.min_temperature:.2f}K, T_avg={result.average_temperature:.2f}K")
+    
+    # 保存结果
+    if output_dir is None:
+        output_dir = json_path.parent
+    else:
+        output_dir = Path(output_dir)
+        output_dir.mkdir(parents=True, exist_ok=True)
+    
+    # 保存为.npy文件
+    if result.temperature_field is not None:
+        temp_file = output_dir / "temperature.npy"
+        np.save(temp_file, result.temperature_field)
+        logger.info(f"Saved temperature field to {temp_file}")
+    
+    if result.source_matrix is not None:
+        source_file = output_dir / "heat_source.npy"
+        np.save(source_file, result.source_matrix)
+        logger.info(f"Saved heat source matrix to {source_file}")
+    
+    return result

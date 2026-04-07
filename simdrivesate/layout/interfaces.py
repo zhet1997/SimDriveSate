@@ -17,6 +17,7 @@ class LayoutConfig:
     mesh_size: Tuple[int, int]  # 网格尺寸 (N, M)
     tolerance: float = 1e-8  # 数值容差
     max_sampling_attempts: int = 500  # 最大采样尝试次数
+    require_all_components: bool = False  # 是否要求所有元件都必须布局成功
     
     def to_dict(self) -> dict:
         """转换为字典"""
@@ -78,6 +79,7 @@ class LayoutResult:
     components: List[ComponentSpec]  # 已放置的元件列表
     layout_domain: Tuple[float, float]  # 布局域尺寸
     mesh_size: Tuple[int, int]  # 网格尺寸
+    all_placed: bool = False  # 是否所有元件都成功放置
     total_components: int = 0  # 总元件数
     placed_components: int = 0  # 成功放置的元件数
     message: str = ""  # 状态消息
@@ -94,6 +96,7 @@ class LayoutResult:
             "components": [comp.to_dict() for comp in self.components],
             "layout_domain": self.layout_domain,
             "mesh_size": self.mesh_size,
+            "all_placed": self.all_placed,
             "total_components": self.total_components,
             "placed_components": self.placed_components,
             "message": self.message

@@ -190,3 +190,30 @@ docs/_build/
 .env.development.local
 .env.test.local
 .env.production.local
+
+# 科研项目特定
+batches/
+local_data/
+*.mc/
+dataset*/
+packaged_*/
+
+# Cursor IDE
+.specstory/
+.cursor/projects/
+
+# Agent tools and transcripts
+agent-tools/
+agent-transcripts/
+
+# 大型数据目录
+/data/
+/datasets/
+
+# 保持特定的配置文件可追踪
+!configs/*.yaml
+!configs/*.yml
+!tests/**/*.json
+
+# 保留必要的文档
+!docs/*.md

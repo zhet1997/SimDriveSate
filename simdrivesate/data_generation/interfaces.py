@@ -4,7 +4,7 @@
 定义数据生成过程中的数据结构和配置接口
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, asdict
 from typing import List, Dict, Tuple, Any, Optional
 import json
 import yaml
@@ -17,25 +17,6 @@ class GenerationStage(Enum):
     TEMPERATURE = "temperature" # 阶段2：温度场计算
     POSTPROCESS = "postprocess" # 阶段3：后处理和可视化
 
-
-@dataclass
-class PowerRange:
-    """功率区间配置"""
-    min: float
-    max: float
-    step: float = 1.0
-    distribution: str = "discrete_uniform"  # discrete_uniform, uniform, normal
-    weight: float = 1.0
-    is_high_power: bool = False
-
-
-@dataclass
-class ComponentNumRange:
-    """元件数量范围配置"""
-    min: int
-    max: int
-    step: int = 1
-    samples_per_num: int = 10
 
 
 @dataclass
@@ -54,51 +35,75 @@ class DecimalPrecision:
 
 
 @dataclass
-class ComponentConfig:
-    """元件配置"""
-    # 元件形状配置
+class ComponentNumConfig:
+    min: int = 10
+    max: int = 20
+    step: int = 1
+    samples_per_num: int = 10
+
+
+@dataclass
+class ComponentPowerConfig:
+    power_low_range: Tuple[float, float] = (5.0, 20.0)
+    power_high_range: Tuple[float, float] = (30.0, 50.0)
+    high_power_prob: float = 0.1
+
+
+@dataclass
+class ComponentShapeConfig:
     shapes: List[str] = field(default_factory=lambda: ["rect", "circle", "capsule"])
     shape_probs: List[float] = field(default_factory=lambda: [0.55, 0.15, 0.3])
-    
-    # 矩形元件配置
+    distribution: str = "uniform"
     rect_width_range: Tuple[float, float] = (0.05, 0.3)
     rect_height_range: Tuple[float, float] = (0.05, 0.3)
-    
-    # 圆形元件配置
     circle_radius_range: Tuple[float, float] = (0.025, 0.15)
-    
-    # 胶囊元件配置
     capsule_length_range: Tuple[float, float] = (0.15, 0.3)
     capsule_width_range: Tuple[float, float] = (0.025, 0.1)
-    
-    # 功率配置（支持复杂区间）
-    power_ranges: List[PowerRange] = field(default_factory=lambda: [
-        PowerRange(min=5.0, max=20.0, step=1.0, distribution="discrete_uniform", weight=0.9, is_high_power=False),
-        PowerRange(min=30.0, max=50.0, step=1.0, distribution="discrete_uniform", weight=0.1, is_high_power=True)
-    ])
-    force_power_proportion: bool = True
-    
-    # 元件数量配置
-    num_components_range: ComponentNumRange = field(default_factory=lambda: ComponentNumRange(min=10, max=20, step=1, samples_per_num=10))
-    
-    # 布局配置
-    max_sampling_attempts: int = 500
+
+
+@dataclass
+class ComponentConfig:
+    """元件配置（两层结构）"""
+    component_num: ComponentNumConfig = field(default_factory=ComponentNumConfig)
+    component_power: ComponentPowerConfig = field(default_factory=ComponentPowerConfig)
+    component_shape: ComponentShapeConfig = field(default_factory=ComponentShapeConfig)
+    # 布局与容错配置
+    max_sampling_attempts: int = 50
     tolerance: float = 1e-8
-    distribution: str = "uniform"
-    
-    # 面积占比配置
-    area_ratio_range: Tuple[float, float] = (0.4, 0.5)
-    area_ratio_step: float = 0.005
+
+    def __post_init__(self):
+        # 允许用字典直接 ** 传入嵌套字段
+        if isinstance(self.component_num, dict):
+            self.component_num = ComponentNumConfig(**self.component_num)
+        if isinstance(self.component_power, dict):
+            cp = self.component_power
+            # 标准化为元组
+            low = tuple(cp.get('power_low_range', (5.0, 20.0)))
+            high = tuple(cp.get('power_high_range', (30.0, 50.0)))
+            prob = cp.get('high_power_prob', 0.1)
+            self.component_power = ComponentPowerConfig(power_low_range=low, power_high_range=high, high_power_prob=prob)
+        if isinstance(self.component_shape, dict):
+            cs = self.component_shape
+            self.component_shape = ComponentShapeConfig(
+                shapes=cs.get('shapes', ["rect", "circle", "capsule"]),
+                shape_probs=cs.get('shape_probs', [0.55, 0.15, 0.3]),
+                distribution=cs.get('distribution', 'uniform'),
+                rect_width_range=tuple(cs.get('rect_width_range', (0.05, 0.3))),
+                rect_height_range=tuple(cs.get('rect_height_range', (0.05, 0.3))),
+                circle_radius_range=tuple(cs.get('circle_radius_range', (0.025, 0.15))),
+                capsule_length_range=tuple(cs.get('capsule_length_range', (0.15, 0.3))),
+                capsule_width_range=tuple(cs.get('capsule_width_range', (0.025, 0.1))),
+            )
 
 
 @dataclass
 class DomainConfig:
     """布局域配置"""
+    size_priority: str = "area_ratio"  # 可选："area_ratio" 或 "side_length"
     # 布局域尺寸配置
     min: float = 0.5  # 布局域最小尺寸 [m]
     max: float = 2.0  # 布局域最大尺寸 [m]
     step: float = 0.01  # 尺寸间隔 [m]
-    distribution: str = "discrete_uniform"  # 离散均匀分布
     
     # 面积占比配置
     area_ratio_range: Tuple[float, float] = (0.4, 0.5)  # 元件面积占比范围
@@ -133,6 +138,20 @@ class SolverConfig:
     
     # 数值计算配置
     numerical_tolerance: float = 1e-8
+    
+    def __post_init__(self):
+        """确保所有字段类型正确"""
+        # 确保 mesh_size 是 tuple
+        if isinstance(self.mesh_size, list):
+            self.mesh_size = tuple(self.mesh_size)
+        # 确保范围字段是 tuple
+        if isinstance(self.boundary_temperature_range, list):
+            self.boundary_temperature_range = tuple(self.boundary_temperature_range)
+        if isinstance(self.thermal_conductivity_range, list):
+            self.thermal_conductivity_range = tuple(self.thermal_conductivity_range)
+        # 确保 numerical_tolerance 是浮点数（从 YAML 加载时可能是字符串）
+        if isinstance(self.numerical_tolerance, str):
+            self.numerical_tolerance = float(self.numerical_tolerance)
 
 
 @dataclass
@@ -140,8 +159,8 @@ class DataGenerationConfig:
     """数据生成配置"""
     # 基本配置
     num_samples: int = 100
-    output_dir: str = "./heat_dataset_new_new"
-    save_root: str = "./heat_dataset_new_new"  # 兼容YAML配置
+    output_dir: str = "./heat_dataset"
+    save_root: str = "./heat_dataset"  # 兼容YAML配置
     
     # 各阶段配置
     component: ComponentConfig = field(default_factory=ComponentConfig)
@@ -178,24 +197,8 @@ class DataGenerationConfig:
         data = {}
         for key, value in self.__dict__.items():
             if isinstance(value, ComponentConfig):
-                comp_data = value.__dict__.copy()
-                # 处理power_ranges中的PowerRange对象
-                if 'power_ranges' in comp_data:
-                    power_ranges = []
-                    for pr in comp_data['power_ranges']:
-                        if hasattr(pr, '__dict__'):
-                            power_ranges.append(pr.__dict__)
-                        else:
-                            power_ranges.append(pr)
-                    comp_data['power_ranges'] = power_ranges
-                # 处理num_components_range中的ComponentNumRange对象
-                if 'num_components_range' in comp_data:
-                    ncr = comp_data['num_components_range']
-                    if hasattr(ncr, '__dict__'):
-                        comp_data['num_components_range'] = ncr.__dict__
-                    else:
-                        comp_data['num_components_range'] = ncr
-                data[key] = comp_data
+                # 嵌套结构直接asdict
+                data[key] = asdict(value)
             elif isinstance(value, DomainConfig):
                 data[key] = value.__dict__
             elif isinstance(value, CoolingConfig):
@@ -220,20 +223,8 @@ class DataGenerationConfig:
         """从字典创建配置"""
         # 处理嵌套配置
         if 'component' in data:
-            comp_data = data['component']
-            # 处理功率区间
-            if 'power_ranges' in comp_data:
-                power_ranges = []
-                for pr in comp_data['power_ranges']:
-                    if isinstance(pr, PowerRange):
-                        power_ranges.append(pr)
-                    else:
-                        power_ranges.append(PowerRange(**pr))
-                comp_data['power_ranges'] = power_ranges
-            # 处理元件数量范围
-            if 'num_components_range' in comp_data:
-                if isinstance(comp_data['num_components_range'], dict):
-                    comp_data['num_components_range'] = ComponentNumRange(**comp_data['num_components_range'])
+            comp_data = data['component'] or {}
+            # ComponentConfig.__post_init__ 会负责把子dict规范化为子dataclass并做tuple转换
             data['component'] = ComponentConfig(**comp_data)
             
         if 'domain' in data:
@@ -245,11 +236,7 @@ class DataGenerationConfig:
         
         # 处理精度配置
         if 'decimal_precision' in data:
-            if isinstance(data['decimal_precision'], DecimalPrecision):
-                # 已经是DecimalPrecision对象，不需要转换
-                pass
-            else:
-                data['decimal_precision'] = DecimalPrecision(**data['decimal_precision'])
+            data['decimal_precision'] = DecimalPrecision(**data['decimal_precision'])
         
         # 处理阶段枚举
         if 'enabled_stages' in data:
@@ -281,6 +268,7 @@ class LayoutResult:
     layout_domain: Tuple[float, float]
     components: List[Dict[str, Any]]
     cooling_lines: List[Dict[str, Any]]
+    all_placed: bool = False  # 是否所有元件都成功放置
     
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -289,7 +277,8 @@ class LayoutResult:
             "message": self.message,
             "layout_domain": self.layout_domain,
             "components": self.components,
-            "cooling_lines": self.cooling_lines
+            "cooling_lines": self.cooling_lines,
+            "all_placed": self.all_placed
         }
     
     def to_json(self, filepath: str):
@@ -298,7 +287,11 @@ class LayoutResult:
     
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'LayoutResult':
-        return cls(**data)
+        # 确保 layout_domain 是 tuple 类型
+        data_copy = data.copy()
+        if 'layout_domain' in data_copy and isinstance(data_copy['layout_domain'], list):
+            data_copy['layout_domain'] = tuple(data_copy['layout_domain'])
+        return cls(**data_copy)
     
     @classmethod
     def from_json(cls, filepath: str) -> 'LayoutResult':
