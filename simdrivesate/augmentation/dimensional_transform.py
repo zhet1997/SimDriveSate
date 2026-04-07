@@ -12,6 +12,29 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+def get_thermal_conductivity(config: Dict) -> float:
+    """
+    从配置中获取导热率，兼容新旧格式
+    
+    Args:
+        config: 样本配置字典
+    
+    Returns:
+        float: 导热率值
+    """
+    # 新格式1: sample_info.json中的thermal_conductivity
+    if "thermal_conductivity" in config:
+        return config["thermal_conductivity"]
+    # 新格式2: solver_config.thermal_conductivity
+    elif "solver_config" in config and "thermal_conductivity" in config["solver_config"]:
+        return config["solver_config"]["thermal_conductivity"]
+    # 旧格式: material_kappa
+    elif "material_kappa" in config:
+        return config["material_kappa"]
+    else:
+        raise KeyError("无法找到导热率字段，请检查数据格式")
+
+
 def map_to_scaled_config(
     original_config: Dict,
     scales: Dict[str, float]
@@ -53,9 +76,24 @@ def map_to_scaled_config(
     )
     
     # 3. 导热率保持不变（约束）
-    scaled_config["material_kappa"] = (
-        original_config["material_kappa"] * scales["thermal_conductivity"]
-    )
+    # 支持多种数据格式
+    if "thermal_conductivity" in original_config:
+        # 新格式1: sample_info.json中的thermal_conductivity
+        scaled_config["thermal_conductivity"] = (
+            original_config["thermal_conductivity"] * scales["thermal_conductivity"]
+        )
+    elif "solver_config" in original_config and "thermal_conductivity" in original_config["solver_config"]:
+        # 新格式2: solver_config.thermal_conductivity
+        if "solver_config" not in scaled_config:
+            scaled_config["solver_config"] = {}
+        scaled_config["solver_config"]["thermal_conductivity"] = (
+            original_config["solver_config"]["thermal_conductivity"] * scales["thermal_conductivity"]
+        )
+    else:
+        # 旧格式: material_kappa
+        scaled_config["material_kappa"] = (
+            get_thermal_conductivity(original_config) * scales["thermal_conductivity"]
+        )
     
     # 4. 缩放元件参数
     scaled_config["components"] = []
@@ -243,8 +281,8 @@ def verify_transform_consistency(
         return False
     
     # 验证导热率（应保持不变）
-    orig_kappa = original_config["material_kappa"]
-    scaled_kappa = scaled_config["material_kappa"]
+    orig_kappa = get_thermal_conductivity(original_config)
+    scaled_kappa = get_thermal_conductivity(scaled_config)
     if abs(scaled_kappa - orig_kappa) > tolerance:
         logger.error(f"导热率变化: {scaled_kappa} != {orig_kappa}")
         return False

@@ -180,6 +180,9 @@ class DataGenerationConfig:
     # 精度配置
     decimal_precision: DecimalPrecision = field(default_factory=DecimalPrecision)
     
+    # 后处理配置
+    num_sdf_channels: int = 1  # SDF通道数，1=合并所有元件，>1=多通道表征
+    
     # 单位配置
     units: Dict[str, str] = field(default_factory=lambda: {
         "length": "m",
@@ -241,6 +244,14 @@ class DataGenerationConfig:
         # 处理阶段枚举
         if 'enabled_stages' in data:
             data['enabled_stages'] = [GenerationStage(stage) for stage in data['enabled_stages']]
+        
+        # 处理后处理配置
+        if 'postprocessing' in data:
+            postprocessing_data = data['postprocessing']
+            if 'num_sdf_channels' in postprocessing_data:
+                data['num_sdf_channels'] = postprocessing_data['num_sdf_channels']
+            # 移除postprocessing键，避免重复
+            del data['postprocessing']
         
         return cls(**data)
     

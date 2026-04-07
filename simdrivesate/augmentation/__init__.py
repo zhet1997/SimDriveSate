@@ -9,7 +9,6 @@
 """
 
 from .dimensional_analysis import (
-    define_dimensional_constraints,
     find_orthogonal_basis,
     calculate_alpha_vector,
     calculate_scaling_factors,
@@ -39,9 +38,20 @@ from .batch_augmentation import (
     generate_coefficient_grid
 )
 
+from .h5_augmentation import (
+    build_dimensional_matrices,
+    sample_etas_for_sample,
+    etas_to_alphas,
+    load_alphas,
+    compute_scales_from_alpha,
+    apply_alpha_to_outputs,
+    write_augmented_h5,
+    SamplingConfig,
+    build_dimensional_matrix
+)
+
 __all__ = [
     # 量纲分析
-    "define_dimensional_constraints",
     "find_orthogonal_basis",
     "calculate_alpha_vector",
     "calculate_scaling_factors",
@@ -66,6 +76,16 @@ __all__ = [
     "augment_dataset",
     "filter_valid_transforms",
     "generate_coefficient_grid",
+    # H5-based augmentation
+    "build_dimensional_matrices",
+    "sample_etas_for_sample",
+    "etas_to_alphas",
+    "load_alphas",
+    "compute_scales_from_alpha",
+    "apply_alpha_to_outputs",
+    "write_augmented_h5",
+    "SamplingConfig",
+    "build_dimensional_matrix"
 ]
 
 

@@ -199,9 +199,64 @@ def main():
             
             logger.info(f"\n保存变换结果到: {output_dir}")
             
-            # 保存配置
+            # 1) 旧格式：sample_info.json（保留）
             with open(output_dir / "sample_info.json", 'w') as f:
                 json.dump(scaled_config, f, indent=2, ensure_ascii=False)
+            
+            # 2) 新格式：sample_definition.json（复用统一接口）
+            from simdrivesate.layout.sample_def import SampleDefinition
+            from simdrivesate.utils.sample_io import save_sample_definition
+            
+            # 解析 mesh_size（由温度矩阵尺寸推断）
+            try:
+                mesh_h, mesh_w = scaled_temp.shape[:2]
+                mesh_size = [int(mesh_h), int(mesh_w)]
+            except Exception:
+                mesh_size = [256, 256]
+            
+            # 解析导热率（兼容字段）
+            try:
+                if "thermal_conductivity" in scaled_config:
+                    kappa = float(scaled_config["thermal_conductivity"])
+                elif "solver_config" in scaled_config and "thermal_conductivity" in scaled_config["solver_config"]:
+                    kappa = float(scaled_config["solver_config"]["thermal_conductivity"])
+                else:
+                    kappa = 1.0
+            except Exception:
+                kappa = 1.0
+            
+            # 组装 solver_config
+            solver_config = {
+                "mesh_size": mesh_size,
+                "boundary_temperature": float(scaled_config["boundary_temperature"]),
+                "thermal_conductivity": kappa,
+                "numerical_tolerance": 1e-8
+            }
+            
+            # 解析 sample_id
+            try:
+                # 从输入样本目录名推断
+                name = Path(args.sample).name
+                sample_id = int(''.join([c for c in name if c.isdigit()]))
+            except Exception:
+                sample_id = 0
+            
+            # 布局域转 tuple
+            layout_domain = scaled_config["layout_domain"]
+            if isinstance(layout_domain, dict):
+                layout_tuple = (layout_domain["width"], layout_domain["height"])
+            else:
+                layout_tuple = tuple(layout_domain)
+            
+            sample_def = SampleDefinition(
+                sample_id=sample_id,
+                layout_domain=layout_tuple,
+                components=scaled_config.get("components", []),
+                cooling_lines=scaled_config.get("cooling_lines", []),
+                solver_config=solver_config,
+                units=scaled_config.get("units", None)
+            )
+            save_sample_definition(sample_def, str(output_dir))
             
             # 保存数据
             np.save(output_dir / "temperature.npy", scaled_temp)
@@ -215,11 +270,10 @@ def main():
                 'original_domain': original_config['layout_domain'],
                 'scaled_domain': scaled_config['layout_domain']
             }
-            
             with open(output_dir / "transform_info.json", 'w') as f:
                 json.dump(transform_info, f, indent=2)
             
-            logger.info("  结果已保存")
+            logger.info("  结果已保存 (sample_info.json + sample_definition.json)")
         
         logger.info("\n" + "=" * 60)
         logger.info("验证完成")

@@ -16,7 +16,7 @@ class HeatSource:
     id: int
     shape: str  # "rect", "circle", "capsule"
     center: Tuple[float, float]
-    power: float  # 功率 (W)
+    power: float  # 功率密度 (W/m²) - 从JSON加载时，JSON中已预先计算
     
     # 矩形参数
     width: Optional[float] = None

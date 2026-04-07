@@ -335,11 +335,11 @@ class FenicsxSolver:
             if isinstance(source, dict):
                 shape = source["shape"]
                 cx, cy = source["center"]
-                power = source["power"]
+                power_density = source["power"]  # JSON中的power字段存储的是功率密度
             else:
                 shape = source.shape
                 cx, cy = source.center
-                power = source.power
+                power_density = source.power  # HeatSource对象的power字段也是功率密度
             
             tol = self.config.tolerance
             
@@ -384,6 +384,6 @@ class FenicsxSolver:
             else:
                 raise ValueError(f"不支持的形状: {shape}")
             
-            F[mask] = power
+            F[mask] = power_density
         
         return F

@@ -5,6 +5,7 @@
 """
 
 import json
+import yaml
 from typing import Any, Dict
 
 
@@ -33,4 +34,25 @@ def load_json(filepath: str) -> Dict[str, Any]:
     """
     with open(filepath, 'r', encoding='utf-8') as f:
         return json.load(f)
+    
+    
+def load_config(config_path: str) -> dict:
+    """
+    加载简化版 YAML 配置文件
+    
+    Args:
+        config_path: 配置文件路径
+    
+    Returns:
+        配置字典
+    """
+    with open(config_path, 'r', encoding='utf-8') as f:
+        cfg = yaml.safe_load(f)
+    # 验证必需字段
+    required_fields = ['channel_mapping', 'dim_exponents', 'q0_extraction', 'bounds', 'data_format']
+    for field in required_fields:
+        if field not in cfg:
+            raise ValueError(f"配置文件缺少必需字段: {field}")
+    return cfg
+
 

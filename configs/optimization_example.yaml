@@ -1,0 +1,56 @@
+# 优化算法配置
+optimization:
+  algorithm: NSGA2
+  population_size: 100
+  n_generations: 200
+  seed: 42
+
+# 布局域配置
+layout:
+  layout_domain: [0.3, 0.3]  # [width, height] in meters
+  mesh_size: [30, 30]  # [nx, ny]
+
+# 元件组定义
+component_groups:
+  - group_id: "chips"
+    count: 12
+    shape: "rect"
+    width: [0.02, 0.04]  # 可变范围 [min, max]
+    height: [0.02, 0.04]
+    power: [5.0, 15.0]  # 功率范围 [W]
+    rotation: null  # 固定值，不优化
+
+# 对称性规则
+symmetry_rules:
+  - group_id: "chips"
+    sort_by: "x"  # 'x' or 'y'
+    direction: "ascending"  # 'ascending' or 'descending'
+
+# 冷却线配置（固定）
+cooling_lines:
+  - endpoints: [[0.0, 0.0], [0.3, 0.0]]
+    temperature: 300.0
+  - endpoints: [[0.0, 0.3], [0.3, 0.3]]
+    temperature: 300.0
+
+# 求解器配置
+solver:
+  boundary_temperature: 300.0
+  thermal_conductivity: 1.0
+  numerical_tolerance: 1.0e-8
+
+# 目标函数
+objectives:
+  - name: "max_temperature"
+    type: "minimize"
+
+# 约束权重
+constraint_penalties:
+  collision: 1000.0
+  symmetry: 100.0
+
+# 输出配置
+output:
+  result_dir: "./optimization_results"
+  save_interval: 10  # 每N代保存一次
+

@@ -155,7 +155,13 @@ def solve_and_compare(
         
         layout_domain = tuple(scaled_config["layout_domain"])
         boundary_temp = scaled_config["boundary_temperature"]
-        material_kappa = scaled_config["material_kappa"]
+        # 兼容新旧格式获取导热率
+        if "solver_config" in scaled_config and "thermal_conductivity" in scaled_config["solver_config"]:
+            material_kappa = scaled_config["solver_config"]["thermal_conductivity"]
+        elif "material_kappa" in scaled_config:
+            material_kappa = scaled_config["material_kappa"]
+        else:
+            raise KeyError("无法找到导热率字段")
         components = scaled_config["components"]
         cooling_lines = scaled_config.get("cooling_lines", [])
         

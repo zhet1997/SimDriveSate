@@ -10,26 +10,6 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-
-def define_dimensional_constraints() -> np.ndarray:
-    """
-    定义量纲约束：导热率κ必须不变
-    
-    Returns:
-        np.ndarray: 量纲向量 [M指数, L指数, t指数, T指数]
-    
-    Notes:
-        导热率κ的量纲: [M^1 L^2 t^-3 T^-1]
-        - M: 质量
-        - L: 长度
-        - t: 时间
-        - T: 温度
-    """
-    kappa_dim = np.array([1, 2, -3, -1])
-    logger.debug(f"导热率量纲约束: {kappa_dim}")
-    return kappa_dim
-
-
 def find_orthogonal_basis(kappa_dim: np.ndarray) -> List[np.ndarray]:
     """
     计算量纲零空间的正交基（3个自由度）

@@ -23,6 +23,11 @@ from .visualizations import (
     save_tsne_statistics
 )
 
+from .sample_analysis import (
+    analyze_boundary_temperatures, 
+    analyze_sdf_channels
+)
+
 __all__ = [
     # t-SNE分析
     "load_dataset_features",
@@ -37,6 +42,10 @@ __all__ = [
     "plot_feature_histogram",
     "plot_sample_count_comparison",
     "save_tsne_statistics",
+    
+    # 样本分析
+    "analyze_boundary_temperatures",
+    "analyze_sdf_channels",
 ]
 
 

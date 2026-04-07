@@ -328,7 +328,8 @@ def solve_from_definition_file(json_path: str, output_dir: Optional[str] = None)
         np.save(temp_file, result.temperature_field)
         logger.info(f"Saved temperature field to {temp_file}")
     
-    if result.source_matrix is not None:
+    # 可选：是否在求解路径保存热源矩阵（默认不保存）
+    if  result.source_matrix is not None:
         source_file = output_dir / "heat_source.npy"
         np.save(source_file, result.source_matrix)
         logger.info(f"Saved heat source matrix to {source_file}")

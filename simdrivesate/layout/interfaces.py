@@ -52,9 +52,9 @@ class ComponentSpec:
     """元件规格定义"""
     id: int
     shape: str  # 'rect', 'circle', 'capsule'
-    power: float  # 功率密度 [W/m²]
-    total_power: float  # 总功率 [W]
-    area: float  # 面积 [m²]
+    power: float  # 功率密度 [W/m²] - 在生成时由总功率除以面积计算得出
+    total_power: float  # 总功率 [W] - 随机生成的原始值
+    area: float  # 面积 [m²] - 由几何参数计算得出
     
     # 形状特定参数（可选）
     width: Optional[float] = None  # 矩形/胶囊宽度

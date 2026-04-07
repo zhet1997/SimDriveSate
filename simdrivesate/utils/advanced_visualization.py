@@ -13,6 +13,11 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# 禁止matplotlib的DEBUG日志，避免大量字体查找信息
+logging.getLogger('matplotlib').setLevel(logging.WARNING)
+logging.getLogger('matplotlib.font_manager').setLevel(logging.WARNING)
+logging.getLogger('PIL').setLevel(logging.WARNING)
+
 # 设置中文字体支持
 plt.rcParams['font.sans-serif'] = ['WenQuanYi Micro Hei', 'SimHei', 'DejaVu Sans']
 plt.rcParams['axes.unicode_minus'] = False

@@ -6,7 +6,8 @@
 
 import logging
 from pathlib import Path
-from typing import Optional
+from typing import Optional, List
+import re
 
 logger = logging.getLogger(__name__)
 
@@ -74,3 +75,31 @@ def save_sample_definition(definition: 'SampleDefinition', sample_dir: str) -> b
     except Exception as e:
         logger.error(f"Failed to save sample definition to {json_file}: {e}")
         return False
+    
+    
+def get_existing_sample_ids(root_dir: Path, pattern: str = r"sample_(\d+)") -> List[int]:
+    """
+    扫描目录并返回所有存在的样本编号
+    
+    Args:
+        root_dir: 数据集根目录
+        pattern: 样本目录命名正则表达式
+    
+    Returns:
+        List[int]: 排序后的样本ID列表
+    """
+    root_dir = Path(root_dir)
+    sample_pattern = re.compile(pattern)
+    sample_ids = []
+    
+    for item in root_dir.iterdir():
+        if item.is_dir():
+            match = sample_pattern.match(item.name)
+            if match:
+                try:
+                    sample_id = int(match.group(1))
+                    sample_ids.append(sample_id)
+                except ValueError:
+                    continue
+    
+    return sorted(list(set(sample_ids)))

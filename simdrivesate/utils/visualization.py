@@ -248,3 +248,192 @@ def visualize_layout_from_json(
         cooling_lines=cooling_lines
     )
 
+
+def visualize_field_from_npy(
+    npy_path: str,
+    save_path: str,
+    layout_domain: Tuple[float, float],
+    title: Optional[str] = None,
+    cmap: str = 'viridis'
+) -> bool:
+    """
+    可视化单个npy文件。
+    - 2D数据: 直接输出图像
+    - 3D多通道数据: 通道数<=10时输出subplot，>10跳过不输出
+    
+    Returns:
+        True 表示已成功保存图像；False 表示跳过或失败（不抛异常）
+    """
+    import numpy as np
+    from pathlib import Path
+    
+    try:
+        data = np.load(npy_path)
+    except Exception as e:
+        print(f"Failed to load {npy_path}: {e}")
+        return False
+    
+    filename = Path(npy_path).stem
+    if title is None:
+        title_map = {
+            'temperature': '温度场 (K)',
+            'heat_source': '热源分布 (W/m²)',
+            'sdf': '元件SDF',
+            'cooling_sdf': '散热线SDF',
+            'pmsdf': '功率调制SDF (PMSDF)',
+            'coord_x': 'X坐标网格',
+            'coord_y': 'Y坐标网格'
+        }
+        # 处理多通道文件名 (如 sdf_3c, pmsdf_5c)
+        base_name = filename.split('_')[0] if '_' in filename else filename
+        title = title_map.get(base_name, filename)
+    
+    # 自动选择colormap
+    if cmap == 'viridis' and filename in ['temperature', 'heat_source']:
+        cmap = 'hot'
+    elif filename.endswith('sdf') or 'sdf_' in filename or filename.startswith('sdf') or filename.startswith('pmsdf'):
+        cmap = 'RdBu_r'
+    
+    # 2D标量场
+    if data.ndim == 2:
+        fig, ax = plt.subplots(figsize=(8, 6))
+        im = ax.imshow(data, extent=[0, layout_domain[0], 0, layout_domain[1]],
+                       origin='lower', cmap=cmap, aspect='equal')
+        plt.colorbar(im, ax=ax, label=title)
+        ax.set_title(title)
+        ax.set_xlabel('X (m)')
+        ax.set_ylabel('Y (m)')
+        plt.tight_layout()
+        plt.savefig(save_path, dpi=300, bbox_inches='tight')
+        plt.close()
+        return True
+    
+    # 3D多通道场 (H, W, C)
+    if data.ndim == 3:
+        channels = data.shape[2]
+        if channels > 20:
+            print(f"Skip visualize {npy_path}: channels={channels} > 20")
+            return False
+        
+        # 特殊处理单通道情况：直接降维为2D
+        if channels == 1:
+            fig, ax = plt.subplots(figsize=(8, 6))
+            im = ax.imshow(data[:, :, 0], extent=[0, layout_domain[0], 0, layout_domain[1]],
+                           origin='lower', cmap=cmap, aspect='equal')
+            plt.colorbar(im, ax=ax, label=title)
+            ax.set_title(title)
+            ax.set_xlabel('X (m)')
+            ax.set_ylabel('Y (m)')
+            plt.tight_layout()
+            plt.savefig(save_path, dpi=300, bbox_inches='tight')
+            plt.close()
+            return True
+        
+        # 多通道情况：子图网格显示
+        cols = min(channels, 5)
+        rows = int(np.ceil(channels / cols))
+        fig, axes = plt.subplots(rows, cols, figsize=(4 * cols, 3.2 * rows))
+        
+        # 统一处理axes为2D数组
+        if rows == 1 and cols == 1:
+            axes = np.array([[axes]])
+        elif rows == 1:
+            axes = axes.reshape(1, -1)
+        elif cols == 1:
+            axes = axes.reshape(-1, 1)
+        
+        for c in range(rows * cols):
+            r, k = divmod(c, cols)
+            ax = axes[r, k]
+            if c < channels:
+                im = ax.imshow(data[:, :, c], extent=[0, layout_domain[0], 0, layout_domain[1]],
+                               origin='lower', cmap=cmap, aspect='equal')
+                ax.set_title(f"{title} - ch{c}")
+                ax.set_xlabel('X (m)')
+                ax.set_ylabel('Y (m)')
+            else:
+                ax.axis('off')
+        plt.tight_layout()
+        plt.savefig(save_path, dpi=300, bbox_inches='tight')
+        plt.close()
+        return True
+    
+    print(f"Unsupported data shape for {npy_path}: {data.shape}")
+    return False
+
+
+def batch_visualize_samples(samples_dir: str) -> Dict[str, int]:
+    """
+    批量可视化所有样本目录中的npy文件
+    
+    Args:
+        samples_dir: 样本根目录
+        
+    Returns:
+        统计信息 {'total': int, 'success': int, 'failed': int}
+    """
+    import numpy as np
+    from pathlib import Path
+    
+    samples_path = Path(samples_dir)
+    stats = {'total': 0, 'success': 0, 'failed': 0}
+    
+    # 要可视化的文件列表
+    target_files = ['sdf.npy', 'cooling_sdf.npy', 'heat_source.npy', 'temperature.npy', 'pmsdf.npy']
+    
+    for sample_dir in sorted(samples_path.glob('sample_*')):
+        if not sample_dir.is_dir():
+            continue
+        
+        # 读取layout_domain
+        sample_def = sample_dir / 'sample_definition.json'
+        if not sample_def.exists():
+            continue
+        
+        with open(sample_def, 'r') as f:
+            data = json.load(f)
+            layout_domain = tuple(data['layout_domain']) if isinstance(data['layout_domain'], list) else (data['layout_domain']['width'], data['layout_domain']['height'])
+        
+        # 可视化每个npy文件
+        for npy_file in target_files:
+            npy_path = sample_dir / npy_file
+            if npy_path.exists():
+                png_path = npy_path.with_suffix('.png')
+                ok = False
+                try:
+                    ok = visualize_field_from_npy(str(npy_path), str(png_path), layout_domain)
+                except Exception as e:
+                    print(f"Failed to visualize {npy_path}: {e}")
+                    ok = False
+                if ok:
+                    stats['total'] += 1
+                    stats['success'] += 1
+        
+        # 处理多通道SDF
+        for sdf_file in sample_dir.glob('sdf_*c.npy'):
+            png_path = sdf_file.with_suffix('.png')
+            ok = False
+            try:
+                ok = visualize_field_from_npy(str(sdf_file), str(png_path), layout_domain)
+            except Exception as e:
+                print(f"Failed to visualize {sdf_file}: {e}")
+                ok = False
+            if ok:
+                stats['total'] += 1
+                stats['success'] += 1
+        
+        # 处理多通道PMSDF
+        for pmsdf_file in sample_dir.glob('pmsdf_*c.npy'):
+            png_path = pmsdf_file.with_suffix('.png')
+            ok = False
+            try:
+                ok = visualize_field_from_npy(str(pmsdf_file), str(png_path), layout_domain)
+            except Exception as e:
+                print(f"Failed to visualize {pmsdf_file}: {e}")
+                ok = False
+            if ok:
+                stats['total'] += 1
+                stats['success'] += 1
+    
+    return stats
+

@@ -49,13 +49,9 @@ class DataGenerator:
         self.output_dir = Path(config.output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
         
-        # 创建各阶段输出目录
-        self.layout_dir = self.output_dir / "layouts"
-        self.temperature_dir = self.output_dir / "temperatures"
-        self.final_dir = self.output_dir / "samples"
-        
-        for dir_path in [self.layout_dir, self.temperature_dir, self.final_dir]:
-            dir_path.mkdir(exist_ok=True)
+        # 创建输出目录（简化结构：直接在根目录下创建样本文件夹）
+        self.samples_dir = self.output_dir / "samples"
+        self.samples_dir.mkdir(exist_ok=True)
         
         # 设置随机种子
         random.seed()
@@ -139,7 +135,7 @@ class DataGenerator:
             return []
         
         # 查找已生成的布局文件
-        layout_files = list(self.layout_dir.glob("layout_*.json"))
+        layout_files = list(self.samples_dir.glob("sample_*/layout_*.json"))
         if not layout_files:
             logger.error("未找到布局文件，请先运行布局生成阶段")
             return []
@@ -174,7 +170,7 @@ class DataGenerator:
             return []
         
         # 查找已生成的温度场文件
-        temperature_files = list(self.temperature_dir.glob("temperature_*.json"))
+        temperature_files = list(self.samples_dir.glob("sample_*/temperature_*.json"))
         if not temperature_files:
             logger.error("未找到温度场文件，请先运行温度场计算阶段")
             return []
@@ -210,7 +206,7 @@ class DataGenerator:
                 )
             
             # 阶段2：计算温度场
-            layout_file = self.layout_dir / f"layout_{sample_idx:04d}.json"
+            layout_file = self.samples_dir / f"sample_{sample_idx:04d}" / f"layout_{sample_idx:04d}.json"
             temperature_result = self._generate_single_temperature(layout_file)
             if not temperature_result.success:
                 return DataGenerationResult(
@@ -221,7 +217,7 @@ class DataGenerator:
                 )
             
             # 阶段3：后处理
-            temp_file = self.temperature_dir / f"temperature_{sample_idx:04d}.json"
+            temp_file = self.samples_dir / f"sample_{sample_idx:04d}" / f"temperature_{sample_idx:04d}.json"
             final_result = self._postprocess_single_sample(temp_file)
             final_result.layout_result = layout_result
             final_result.temperature_result = temperature_result
@@ -279,10 +275,14 @@ class DataGenerator:
                 all_placed=layout_result.all_placed
             )
             
-            layout_file = self.layout_dir / f"layout_{sample_idx:04d}.json"
+            # 创建样本目录
+            sample_dir = self.samples_dir / f"sample_{sample_idx:04d}"
+            sample_dir.mkdir(exist_ok=True)
+            
+            # 保存布局结果
+            layout_file = sample_dir / f"layout_{sample_idx:04d}.json"
             layout_data.to_json(str(layout_file))
             
-
             # 保存完整的样本定义（包含求解器参数）
             try:
                 # 生成随机求解器参数
@@ -309,10 +309,8 @@ class DataGenerator:
                     }
                 )
                 
-                # 保存到layout目录
-                layout_sample_dir = self.layout_dir / f"sample_{sample_idx:04d}"
-                layout_sample_dir.mkdir(exist_ok=True)
-                sample_def.to_json(str(layout_sample_dir / "sample_definition.json"))
+                # 保存样本定义到样本目录
+                sample_def.to_json(str(sample_dir / "sample_definition.json"))
                 
                 logger.info(f"Sample {sample_idx}: Saved complete definition "
                             f"(T={boundary_temp:.2f}K, kappa={thermal_cond:.3f}W/(m·K))")
@@ -355,7 +353,7 @@ class DataGenerator:
                 )
             
             # 从 sample_definition.json 读取已确定的参数
-            sample_dir_for_json = self.layout_dir / layout_file.parent.name
+            sample_dir_for_json = layout_file.parent
             json_file = sample_dir_for_json / "sample_definition.json"
             
             if json_file.exists():
@@ -444,7 +442,9 @@ class DataGenerator:
                     avg_temperature=result.average_temperature
                 )
                 
-                temp_file = self.temperature_dir / f"temperature_{layout_data.sample_id:04d}.json"
+                # 保存到样本目录
+                sample_dir = self.samples_dir / f"sample_{layout_data.sample_id:04d}"
+                temp_file = sample_dir / f"temperature_{layout_data.sample_id:04d}.json"
                 temp_data.to_json(str(temp_file))
                 
                 return temp_data
@@ -490,7 +490,7 @@ class DataGenerator:
                 )
             
             # 加载对应的布局数据
-            layout_file = self.layout_dir / f"layout_{temp_data.sample_id:04d}.json"
+            layout_file = temp_file.parent / f"layout_{temp_data.sample_id:04d}.json"
             if not layout_file.exists():
                 return DataGenerationResult(
                     sample_id=temp_data.sample_id,
@@ -500,9 +500,8 @@ class DataGenerator:
             
             layout_data = LayoutResult.from_json(str(layout_file))
             
-            # 创建最终样本目录
-            sample_dir = self.final_dir / f"sample_{temp_data.sample_id:04d}"
-            sample_dir.mkdir(exist_ok=True)
+            # 使用现有的样本目录
+            sample_dir = temp_file.parent
             
             # 保存完整数据
             sample_info = {
@@ -531,9 +530,31 @@ class DataGenerator:
             with open(info_file, 'w', encoding='utf-8') as f:
                 json.dump(sample_info, f, indent=2, ensure_ascii=False)
             
-            # 保存NumPy数组
+            # 保存NumPy数组（默认仅保存温度；热源矩阵的持久化由前处理负责）
             np.save(sample_dir / "temperature.npy", np.array(temp_data.temperature_field))
-            np.save(sample_dir / "heat_source.npy", np.array(temp_data.heat_source_matrix))
+            
+            
+            # 生成预处理数据（SDF、坐标网格等）
+            try:
+                from simdrivesate.utils.postprocessing import preprocess_sample_from_json
+                
+                # 使用sample_definition.json进行预处理
+                sample_def_file = sample_dir / "sample_definition.json"
+                if sample_def_file.exists():
+                    preprocess_sample_from_json(
+                        json_path=str(sample_def_file),
+                        output_dir=str(sample_dir),
+                        gen_component_sdf=True,
+                        gen_cooling_sdf=True,
+                        gen_coords=True,
+                        coord_origin="left_bottom",
+                        num_sdf_channels=self.config.num_sdf_channels
+                    )
+                    logger.info(f"预处理完成: sample_{temp_data.sample_id:04d}")
+                else:
+                    logger.warning(f"缺少sample_definition.json: {sample_def_file}")
+            except Exception as e:
+                logger.warning(f"预处理失败: {str(e)}")
             
             # 生成可视化图像（如果有可视化模块）
             try:
@@ -595,14 +616,29 @@ class DataGenerator:
                                     self.config.decimal_precision.dimensions)
                 comp["rotation"] = random.choice([0, 90])
             
-            # 生成功率（简化：两个连续区间 + 高功率概率）
+            # 生成总功率（简化：两个连续区间 + 高功率概率）
             if random.random() < self.config.component.component_power.high_power_prob:
                 pr_min, pr_max = self.config.component.component_power.power_high_range
             else:
                 pr_min, pr_max = self.config.component.component_power.power_low_range
-            power = round(random.uniform(pr_min, pr_max), self.config.decimal_precision.power)
-        
-            comp["power"] = power
+            total_power = round(random.uniform(pr_min, pr_max), self.config.decimal_precision.power)
+            
+            # 计算元件面积
+            if shape == "rect":
+                area = comp["width"] * comp["height"]
+            elif shape == "circle":
+                area = np.pi * comp["radius"] ** 2
+            elif shape == "capsule":
+                radius = comp["width"] / 2
+                rect_len = comp["length"] - comp["width"]
+                area = rect_len * comp["width"] + np.pi * radius ** 2
+            
+            # 计算功率密度
+            power_density = total_power / area
+            
+            # 存储到JSON（注意字段映射）
+            comp["power"] = round(power_density, self.config.decimal_precision.power)  # 功率密度
+            comp["total_power"] = round(total_power, self.config.decimal_precision.power)  # 总功率
             
             components.append(comp)
         
@@ -707,6 +743,8 @@ class DataGenerator:
     
     def _generate_visualizations(self, sample_dir: Path, layout_data: LayoutResult, temp_data: TemperatureResult):
         """生成可视化图像"""
+        from simdrivesate.utils.visualization import visualize_field_from_npy
+        
         try:
             # 生成布局可视化
             layout_img = sample_dir / "layout.png"
@@ -717,31 +755,14 @@ class DataGenerator:
                 save_path=str(layout_img)
             )
             
-            # 生成温度场可视化
-            temp_img = sample_dir / "temperature.png"
-            self._plot_temperature_field(
-                temperature_field=temp_data.temperature_field,
-                layout_domain=layout_data.layout_domain,
-                save_path=str(temp_img)
-            )
-            
+            # 可视化所有npy文件
+            for npy_file in sample_dir.glob("*.npy"):
+                png_file = npy_file.with_suffix('.png')
+                visualize_field_from_npy(
+                    str(npy_file), str(png_file), layout_data.layout_domain
+                )
         except Exception as e:
             logger.warning(f"可视化生成失败: {str(e)}")
-    
-    def _plot_temperature_field(self, temperature_field: List[List[float]], 
-                               layout_domain: Tuple[float, float], save_path: str):
-        """绘制温度场"""
-        import matplotlib.pyplot as plt
-        
-        plt.figure(figsize=(8, 6))
-        im = plt.imshow(temperature_field, extent=[0, layout_domain[0], 0, layout_domain[1]], 
-                       origin='lower', cmap='hot', aspect='equal')
-        plt.colorbar(im, label='温度 (K)')
-        plt.title('温度场分布')
-        plt.xlabel('X 位置 (m)')
-        plt.ylabel('Y 位置 (m)')
-        plt.savefig(save_path, dpi=300, bbox_inches='tight')
-        plt.close()
     
     def _get_num_processes(self) -> int:
         """获取并行进程数"""

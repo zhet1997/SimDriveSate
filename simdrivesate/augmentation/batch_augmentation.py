@@ -10,17 +10,86 @@ from pathlib import Path
 from typing import List, Dict, Tuple, Optional
 from tqdm import tqdm
 import logging
+from datetime import datetime
 
 from .dimensional_analysis import (
-    define_dimensional_constraints,
     find_orthogonal_basis,
     calculate_alpha_vector,
     calculate_scaling_factors
 )
-from .dimensional_transform import transform_sample
+from .dimensional_transform import transform_sample, get_thermal_conductivity
 from .validation import validate_transformation, check_physical_constraints
+from simdrivesate.layout.sample_def import SampleDefinition
+from simdrivesate.utils.sample_io import save_sample_definition
 
 logger = logging.getLogger(__name__)
+
+
+def convert_to_sample_definition_format(
+    scaled_config: Dict,
+    original_sample_id: int,
+    coefficients: List[float],
+    scales: Dict[str, float]
+) -> Dict:
+    """
+    将增强后的配置转换为新的sample_definition.json格式
+    
+    Args:
+        scaled_config: 缩放后的配置（旧格式）
+        original_sample_id: 原始样本ID
+        coefficients: 变换系数
+        scales: 缩放系数
+    
+    Returns:
+        Dict: 新格式的配置
+    """
+    # 创建新格式的配置
+    new_config = {
+        "version": "1.0",
+        "sample_id": original_sample_id,
+        "created_at": datetime.now().isoformat(),
+        "augmentation_info": {
+            "coefficients": coefficients,
+            "scaling_factors": scales,
+            "is_augmented": True
+        }
+    }
+    
+    # 转换布局域
+    if 'layout_domain' in scaled_config:
+        if isinstance(scaled_config['layout_domain'], list):
+            # 旧格式：[width, height]
+            new_config["layout_domain"] = {
+                "width": scaled_config['layout_domain'][0],
+                "height": scaled_config['layout_domain'][1]
+            }
+        else:
+            # 已经是新格式
+            new_config["layout_domain"] = scaled_config['layout_domain']
+    
+    # 复制组件信息
+    new_config["components"] = scaled_config.get('components', [])
+    
+    # 复制冷却线信息
+    new_config["cooling_lines"] = scaled_config.get('cooling_lines', [])
+    
+    # 创建求解器配置
+    new_config["solver_config"] = {
+        "mesh_size": [256, 256],  # 默认网格大小
+        "boundary_temperature": scaled_config.get('boundary_temperature', 300.0),
+        "thermal_conductivity": scaled_config.get('thermal_conductivity', 1.0),
+        "numerical_tolerance": 1e-08
+    }
+    
+    # 添加单位信息
+    new_config["units"] = {
+        "length": "m",
+        "temperature": "K", 
+        "power": "W",
+        "thermal_conductivity": "W/(m·K)"
+    }
+    
+    return new_config
 
 
 def apply_coefficient_groups(
@@ -51,7 +120,8 @@ def apply_coefficient_groups(
     original_heat = np.load(sample_dir / "heat_source.npy")
     
     # 生成正交基
-    kappa_dim = define_dimensional_constraints()
+    # 热导率 κ 的量纲: [M L^2 t^-3 T^-1]
+    kappa_dim = np.array([1, 2, -3, -1], dtype=np.float64)
     basis = find_orthogonal_basis(kappa_dim)
     
     results = []
@@ -89,13 +159,62 @@ def apply_coefficient_groups(
             output_dir = output_root / f"{sample_dir.name}_coeff_{coeff_str}"
             output_dir.mkdir(parents=True, exist_ok=True)
             
-            # 保存配置
+            # 保存配置（旧格式，保留）
             with open(output_dir / "sample_info.json", 'w') as f:
                 json.dump(scaled_config, f, indent=2, ensure_ascii=False)
             
             # 保存数据
             np.save(output_dir / "temperature.npy", scaled_temp)
             np.save(output_dir / "heat_source.npy", scaled_heat)
+
+            # 解析 sample_id
+            try:
+                name = sample_dir.name
+                # 支持 sample_0001 形式
+                sample_id = int(''.join([c for c in name if c.isdigit()]))
+            except Exception:
+                sample_id = 0
+
+            # 解析 mesh_size（从原始温度场尺寸）
+            try:
+                mesh_h, mesh_w = original_temp.shape[:2]
+                mesh_size = [int(mesh_h), int(mesh_w)]
+            except Exception:
+                mesh_size = [256, 256]
+
+            # 解析导热率
+            thermal_kappa = get_thermal_conductivity(scaled_config)
+
+            # 组装 solver_config
+            solver_config = {
+                "mesh_size": mesh_size,
+                "boundary_temperature": scaled_config["boundary_temperature"],
+                "thermal_conductivity": float(thermal_kappa),
+                "numerical_tolerance": 1e-8
+            }
+
+            # 组装 layout_domain（tuple）
+            layout_domain = scaled_config["layout_domain"]
+            if isinstance(layout_domain, dict):
+                layout_tuple = (layout_domain["width"], layout_domain["height"])
+            else:
+                layout_tuple = tuple(layout_domain)
+
+            # 构造 SampleDefinition 并写出新格式
+            sample_def = SampleDefinition(
+                sample_id=sample_id,
+                layout_domain=layout_tuple,
+                components=scaled_config.get("components", []),
+                cooling_lines=scaled_config.get("cooling_lines", []),
+                solver_config=solver_config,
+                units=scaled_config.get("units", None) or {
+                    "length": "m",
+                    "temperature": "K",
+                    "power": "W",
+                    "thermal_conductivity": "W/(m·K)"
+                }
+            )
+            save_sample_definition(sample_def, str(output_dir))
             
             results.append({
                 'coefficients': coefficients,
