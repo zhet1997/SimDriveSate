@@ -1,7 +1,3 @@
-# 2D Satellite Layout Project .gitignore
-
-heat_dataset/
-results/
 # Python
 __pycache__/
 *.py[cod]
@@ -20,6 +16,7 @@ parts/
 sdist/
 var/
 wheels/
+pip-wheel-metadata/
 share/python-wheels/
 *.egg-info/
 .installed.cfg
@@ -30,24 +27,12 @@ MANIFEST
 *.manifest
 *.spec
 
-# Installer logs
-pip-log.txt
-pip-delete-this-directory.txt
-
-# Unit test / coverage reports
-htmlcov/
-.tox/
-.nox/
-.coverage
-.coverage.*
-.cache
-nosetests.xml
-coverage.xml
-*.cover
-*.py,cover
-.hypothesis/
-.pytest_cache/
-cover/
+# PyTorch
+*.pth
+*.pt
+*.ckpt
+*.pkl
+*.pickle
 
 # Jupyter Notebook
 .ipynb_checkpoints
@@ -111,116 +96,141 @@ dmypy.json
 # Cython debug symbols
 cython_debug/
 
-# IDEs
+# 数据集目录
+heat_dataset*/
+heat_dataset_*/
+experiments*/
+experiments_*/
+backup/
+results/
+simulation_results/
+
+# 模型和训练相关
+model/
+models/
+checkpoints/
+checkpoint/
+saved_models/
+trained_models/
+
+# 日志文件
+*.log
+logs/
+log/
+*.out
+nohup.out
+
+# 数据文件
+*.npy
+*.npz
+*.h5
+*.hdf5
+*.nc
+*.netcdf
+*.csv
+*.tsv
+*.json
+*.jsonl
+*.parquet
+*.feather
+*.arrow
+*.sim
+*.result
+
+# 图像和可视化
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.bmp
+*.tiff
+*.svg
+fig/
+figures/
+plots/
+visualizations/
+images/
+imgs/
+
+# 压缩文件
+*.zip
+*.tar
+*.tar.gz
+*.rar
+*.7z
+*.whl
+
+# 临时文件
+*.tmp
+*.temp
+temp/
+tmp/
+.tmp/
+.temp/
+
+# 系统文件
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+.directory
+.fuse_hidden*
+.Trash-*
+.nfs*
+
+# IDE和编辑器
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
+.project
+.settings/
+.classpath
 
-# macOS
-.DS_Store
-.AppleDouble
-.LSOverride
-Icon
-._*
-.DocumentRevisions-V100
-.fseventsd
-.Spotlight-V100
-.TemporaryItems
-.Trashes
-.VolumeIcon.icns
-.com.apple.timemachine.donotpresent
-.AppleDB
-.AppleDesktop
-Network Trash Folder
-Temporary Items
-.apdisk
+# 配置文件（根据项目需要调整）
+# config_*.yaml
+# con_*.yaml
 
-# Windows
-Thumbs.db
-Thumbs.db:encryptable
-ehthumbs.db
-ehthumbs_vista.db
-*.tmp
-*.temp
-Desktop.ini
-$RECYCLE.BIN/
-*.cab
-*.msi
-*.msix
-*.msm
-*.msp
-*.lnk
-
-# Linux
-*~
-.fuse_hidden*
-.directory
-.Trash-*
-.nfs*
-
-# Project Specific
-# Temporary test files
-test_*.py
-*_test.py
-temp_*.py
-debug_*.py
-
-# Data files (unless specifically needed)
-*.csv
-*.xlsx
-*.xls
-data/temp/
-data/cache/
-
-# Log files
-*.log
-logs/
-
-# Configuration files with sensitive data
-config_local.py
-secrets.py
-.env.local
-
-# Output files
-output/
-results/
-exports/
-
-# Backup files
+# 备份文件
 *.bak
 *.backup
-*_backup.*
+*_backup
+*_old
 
-# Matplotlib cache
-.matplotlib/
+# 测试覆盖率
+.coverage
+htmlcov/
+.pytest_cache/
+.tox/
+.nox/
+.cache
+
+# 文档生成
+docs/_build/
+.readthedocs.yml
+
+# 本地环境变量
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# PyQt specific
+*.ui.py
+*.qrc.py
 
 # Qt Creator files
 *.pro.user
-*.pro.user.*
-*.qbs.user
-*.qbs.user.*
 *.moc
 *.o
 *.obj
 *.orig
 *.rej
 *.so.*
-*_qmlcache.qrc
-
-# PyQt specific
-*.ui.py
-*.qrc.py
-
-# Documentation build
-docs/_build/
-docs/_static/
-docs/_templates/
-
-# Package builds
-*.tar.gz
-*.whl
 
 # Conda environments
 .conda/
@@ -230,22 +240,29 @@ conda-meta/
 .local/
 local_settings.py
 
-# Simulation results
-simulation_results/
-*.sim
-*.result
+# 科研项目特定
+batches/
+local_data/
+*.mc/
+dataset*/
+packaged_*/
 
-# Large data files
-*.h5
-*.hdf5
-*.nc
-*.netcdf
+# Cursor IDE
+.specstory/
+.cursor/projects/
 
-# Temporary matplotlib figures
-figure_*.png
-plot_*.png
-temp_figure.*
+# Agent tools and transcripts
+agent-tools/
+agent-transcripts/
 
-# System files
-.directory
-.DS_Store?
+# 大型数据目录
+/data/
+/datasets/
+
+# 保持特定的配置文件可追踪
+!configs/*.yaml
+!configs/*.yml
+!tests/**/*.json
+
+# 保留必要的文档
+!docs/*.md

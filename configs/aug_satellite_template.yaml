@@ -1,0 +1,64 @@
+version: 1
+axis: channel_last  # 数据格式为 NHWC
+
+channels:
+  # 通道0: 可能是功率密度或热源强度
+  - name: component_power
+    dim_exponents: [1, 0, -3, 0]  # [M,L,t,T] - 功率密度量纲
+    h5: 
+      source: inputs
+      indices: 0
+      reduce_spatial: mean
+    bounds: [100, 1500]  # 基于观测范围 [0, 16.59] 设置合理边界
+
+  # 通道1: 可能是SDF距离场
+  - name: component_sdf
+    dim_exponents: [0, 1, 0, 0]  # [M,L,t,T] - 长度量纲
+    h5: 
+      source: inputs
+      indices: 1
+      reduce_spatial: max
+    bounds: [0.01, 1.0]  # 基于观测范围 [-0.01, 0.595] 设置合理边界
+
+  # 通道2: 温度场
+  - name: cooling_temp
+    dim_exponents: [0, 0, 0, 1]  # [M,L,t,T] - 温度量纲
+    h5: 
+      source: inputs
+      indices: 2
+      reduce_spatial: mean
+    bounds: [250.0, 300.0]  # 基于观测值 272.9K 设置合理范围
+
+  # 通道3-4: 坐标x, y
+  - name: coord_x
+    dim_exponents: [0, 1, 0, 0]  # [M,L,t,T] - 长度量纲
+    h5: 
+      source: inputs
+      indices: 3
+      reduce_spatial: mean_abs
+    bounds: [0.1, 0.5]  # 基于观测范围 [-0.262, 0.262] 的绝对值
+
+  - name: coord_y
+    dim_exponents: [0, 1, 0, 0]  # [M,L,t,T] - 长度量纲
+    h5: 
+      source: inputs
+      indices: 4
+      reduce_spatial: mean_abs
+    bounds: [0.1, 0.5]  # 基于观测范围 [-0.262, 0.262] 的绝对值
+
+  - name: cooling_sdf
+    dim_exponents: [0, 1, 0, 0]  # [M,L,t,T] - 长度量纲
+    h5: 
+      source: inputs
+      indices: 5  # 多通道聚合
+      reduce_spatial: max
+      reduce_channels: max
+    bounds: [0.01, 0.5]  # 基于观测范围设置
+
+sampling:
+  box_range: 0.2           # 盒约束 r：-r ≤ η ≤ r
+  distribution: uniform    # uniform|trunc_norm
+  trunc_norm_std: 0.1      # 仅 trunc_norm 时使用
+  max_trials: 10
+  oversample_factor: 3
+  seed: null

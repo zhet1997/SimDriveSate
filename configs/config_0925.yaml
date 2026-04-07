@@ -1,0 +1,96 @@
+# 布局与边界核心参数：小范围布局域
+domain:
+  min: 0.5        # 布局域最小尺寸 [m]（与大分布下限对齐，保证基础场景覆盖）
+  max: 1.2        # 布局域最大尺寸 [m]（从大分布的1.5m缩小到1.2m，聚焦更小空间）
+  step: 0.0001      # 尺寸间隔 [m]
+  distribution: "discrete_uniform"  # 离散均匀分布
+
+# 小数精度配置（保持原始精度，确保数值一致性）
+decimal_precision:
+  cooling_temperature: 3
+  material_kappa: 3
+  cooling_line_length: 3
+  component_dimensions: 3
+  coordinates: 3
+  power_values: 3
+  power_values_continuous: 3
+
+# 材料导热系数（保持固定值，确保物理一致性，与大分布对齐）
+material_kappa:
+  fixed: 1.155
+
+# 散热口温度：更集中的范围（减少极端温度，聚焦268-275K）
+cooling_temperature:
+  min: 268.0      # 最低散热口温度 [K]
+  max: 275.0      # 最高散热口温度 [K]
+  distribution: "uniform"
+
+# 网格与样本：生成500个小分布样本（后续可基于此通过量纲分析扩展大量分布）
+mesh_size: [256, 256]
+num_samples: 200               # 小分布样本数（数量适中，后续易扩展）
+save_root: "./heat_dataset_0925_2"  # 小数据集保存路径（与大分布区分）
+numerical_tolerance: 1e-8
+boundary_conditions: []
+
+# 单位说明（保持原始定义，确保量纲一致性）
+units:
+  length: "m"
+  temperature: "K"
+  total_power: "W"
+  area_power: "W/m²"
+  thermal_conductivity: "W/(m·K)"
+
+# 散热线段：保持与大分布一致（避免引入额外变量，聚焦核心参数差异）
+cooling_lines:
+  length_range: [0.05, 0.3]
+  distribution: "uniform"
+  min_num: 2
+  max_num: 2
+  edges: ["bottom", "top", "left", "right"]
+  overlap_threshold: 0.001
+  max_attempts: 10
+
+# 元件参数：更聚焦的范围（功率、面积占比、尺寸均收缩）
+component:
+  # 1. 元件数量循环（每个数量生成25个样本，11个数量×25=275，剩余按比例补充）
+  num_components_range:
+    min: 12
+    max: 12
+    step: 1
+    samples_per_num: 500   # 每个元件数量生成25个样本
+
+  # 2. 功率区间（低功率占比提升，高功率占比降低，更聚焦中低功率场景）
+  power_ranges:
+    - min: 6.0             # 低功率区间：最小 6W（略提高下限，减少极小功率）
+      max: 18.0            # 低功率区间：最大 18W（略降低上限，聚焦中低功率）
+      step: 0.05
+      distribution: "discrete_uniform"
+      weight: 0.9         # 低功率权重提升至95%
+      is_high_power: false
+    - min: 32.0            # 高功率区间：最小 32W（略提高下限，减少低高功率重叠）
+      max: 45.0            # 高功率区间：最大 45W（略降低上限，聚焦中高功率）
+      step: 0.05
+      distribution: "discrete_uniform"
+      weight: 0.1         # 高功率权重降低至5%
+      is_high_power: true
+  force_power_proportion: True  # 强制按权重比例分配高低功率元件
+
+  # 元件形状与分布（保持与大分布一致的比例，避免形状引入额外差异）
+  shapes: ["rect", "circle", "capsule"]
+  shape_probs: [0.55, 0.15, 0.3]
+  distribution: "uniform"
+  max_sampling_attempts: 500
+
+  # 元件面积占比（更集中，从0.4-0.5缩小到0.42-0.47）
+  area_ratio_range: [0.40, 0.40]
+  area_ratio_step: 0.005
+
+  # 各形状的尺寸范围 [min, max]（单位：m，确保面积合理）
+  rect:
+    width: [0.05, 0.3]        # 矩形宽度（5~30cm）
+    height: [0.05, 0.3]       # 矩形高度（5~30cm）
+  circle:
+    radius: [0.025, 0.15]     # 圆形半径（2.5~15cm，与矩形面积匹配）
+  capsule:
+    length: [0.15, 0.3]       # 胶囊总长度（含两端半圆，15~30cm）
+    width: [0.025, 0.1]       # 胶囊宽度（直径，2.5~10cm）
